@@ -28,6 +28,7 @@ pub use photo_metadata::read_missing_descriptions;
 pub use preset::{ImportPreset, StartingEdits, parse_keywords};
 pub use scan::{
     ImportCandidate, ImportScan, LibraryMatch, MatchKind, PhotoLook, ScanOptions, ScanUpdate,
+    ThumbnailResult,
 };
 pub use usb_camera::UsbCamera;
 pub use watched_folder::{NewPhotoOptions, WatchOptions, WatchUpdate, WatchedFolder};

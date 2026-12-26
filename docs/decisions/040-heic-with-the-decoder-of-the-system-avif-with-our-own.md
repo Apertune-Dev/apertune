@@ -1,6 +1,6 @@
 # ADR-040: HEIC with the Decoder of the System, AVIF with Our Own
 
-**Status:** Accepted
+**Status:** Superseded by ADR-048
 **Date:** 2026-12
 
 ## Context

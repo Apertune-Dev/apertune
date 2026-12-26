@@ -55,7 +55,8 @@ change something that it covers, because it also has the reasons and what was tr
 |---|---|
 | [016](016-flashraw-as-raw-decoder.md) | `flashraw` decodes RAW files. Only `raw.rs` knows it |
 | [008](008-rawloader-as-primary-raw-decoder.md) | ~~`rawloader` for RAW files~~. Replaced by ADR-016 |
-| [040](040-heic-with-the-decoder-of-the-system-avif-with-our-own.md) | HEIC is decoded by the system, AVIF by the app. No decoder for HEVC may be added |
+| [040](040-heic-with-the-decoder-of-the-system-avif-with-our-own.md) | ~~HEIC is decoded by the system, AVIF by the app. No decoder for HEVC may be added~~. Replaced by ADR-048 |
+| [048](048-system-providers-for-additional-image-codecs.md) | Additional formats use installed providers. Baseline formats and `flashraw` stay built in; AVIF export has a compatibility fallback |
 | [017](017-mtp-rs-for-import-by-usb.md) | `mtp-rs` imports from USB cameras. Only `usb_camera.rs` knows it |
 | [028](028-the-jpeg-of-a-raw-photo-is-a-companion-file.md) | The JPEG of a RAW photo has no entry of its own in the catalog |
 | [029](029-look-into-watched-folders-regularly.md) | Watched folders are listed every second, without notifications of the system |

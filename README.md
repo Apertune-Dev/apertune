@@ -40,6 +40,10 @@ Lumenark was called Apertune until December 2026.
 - **Photos of phones** — opens HEIC, AVIF, and Apple ProRAW, with their HDR
   highlights (HEIC needs libheif with an HEVC decoder on Linux, and extensions
   from the Microsoft Store on Windows)
+- **More formats with system codecs** — WebP and standalone JPEG XL open through
+  the libraries installed on your computer (libwebp, libwebpmux, libjxl); AVIF
+  export prefers the system encoder. What opens depends on what is installed —
+  Settings → Codecs shows every format, its provider, and installation guidance
 - **Cross-platform** — Linux, macOS, and Windows from a single Rust codebase
 - **Non-destructive** — your original files are never modified. Period.
 - **Open source** — Apache-2.0, community-driven
@@ -52,6 +56,13 @@ cargo run -p lumenark-app
 
 Linux needs a few system packages, listed in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+JPEG, PNG, TIFF, and RAW photos (including Apple ProRAW) always work. HEIC,
+AVIF, WebP, and standalone JPEG XL additionally use codec libraries installed
+on the system: libheif, libwebp/libwebpmux, and libjxl. If a codec is missing,
+Lumenark shows a dedicated icon with installation guidance instead of the
+photo, and the Settings → Codecs page lists what is available. Codec libraries
+are not bundled with the app.
 
 ## Contributing
 

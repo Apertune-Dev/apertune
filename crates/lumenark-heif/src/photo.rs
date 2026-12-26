@@ -5,7 +5,7 @@ use image::{DynamicImage, GenericImage, GenericImageView, ImageBuffer};
 use crate::container::{Container, Kind};
 use crate::single::single_picture;
 use crate::yuv::Coding;
-use crate::{HeifError, av1, hevc};
+use crate::{HeifError, hevc, libheif};
 
 const APPLE_GAIN_MAP: &[u8] = b"urn:com:apple:photo:2020:aux:hdrgainmap";
 const TRANSPARENCY: [&[u8]; 2] = [
@@ -101,6 +101,11 @@ impl<'a> HeifPhoto<'a> {
         self.coding_kind(self.container.primary()) == Some(*b"hvc1")
     }
 
+    /// Whether decoding needs [`check_avif_decoder`](crate::check_avif_decoder).
+    pub fn is_avif(&self) -> bool {
+        self.coding_kind(self.container.primary()) == Some(*b"av01")
+    }
+
     pub fn decode(&self) -> Result<Decoded, HeifError> {
         let id = self.container.primary();
         let mut photo = self.decode_item(id)?;
@@ -194,12 +199,11 @@ impl<'a> HeifPhoto<'a> {
     /// `coding` is that of the file, which has priority.
     fn decode_av1(&self, id: u32, coding: Option<Coding>) -> Result<Decoded, HeifError> {
         let decode = |id: u32| {
-            let content = self.container.content(id).ok_or(HeifError::Damaged)?;
-            let planes = av1::decode(&content)?;
-            let coding = coding.unwrap_or(planes.coding);
+            let file = single_picture(&self.container, id).ok_or(HeifError::Damaged)?;
+            let image = libheif::decode_av1(&file)?;
             Ok::<_, HeifError>(Decoded {
-                image: planes.to_image(coding)?,
-                cicp: Some(Cicp::of(coding)),
+                image,
+                cicp: coding.map(Cicp::of),
             })
         };
         if self

@@ -54,9 +54,10 @@ MCP server, CLI, future web frontend) to share the same core.
 │  ┌────────────────┐  ┌──────────────┐  ┌─────────────────┐ │
 │  │ Codecs         │  │ AI runtimes  │  │ File system     │ │
 │  │ (JPEG/TIFF/    │  │ (tract,      │  │ watched folders │ │
-│  │  PNG/WebP/     │  │  HTTP        │  │                 │ │
-│  │  AVIF via      │  │  clients)    │  │                 │ │
-│  │  image-rs etc) │  │              │  │                 │ │
+│  │  PNG built in; │  │  HTTP        │  │                 │ │
+│  │  HEIC/AVIF/    │  │  clients)    │  │                 │ │
+│  │  WebP/JXL:     │  │              │  │                 │ │
+│  │  system libs)  │  │              │  │                 │ │
 │  └────────────────┘  └──────────────┘  └─────────────────┘ │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -68,7 +69,7 @@ This is the authoritative crate list. Update it in the change that adds a crate.
 | Crate | Responsibility | Status |
 |---|---|---|
 | `lumenark-core` | Domain types and edit graph. No I/O | Exists |
-| `lumenark-image` | Decode photos and RAW files, render on the GPU (`wgpu`) or CPU, encode | Exists |
+| `lumenark-image` | Decode photos and RAW files with built-in and system codecs (ADR-048), render on the GPU (`wgpu`) or CPU, encode | Exists |
 | `lumenark-catalog` | SQLite schema, migrations, queries | Exists |
 | `lumenark-services` | Workflows shared by all frontends (ADR-011), including imports from folders, watched folders, memory cards, and USB cameras, tethered sessions, and XMP sidecars | Exists |
 | `lumenark-app` | Desktop frontend (egui). The only crate with UI dependencies | Exists |
@@ -78,7 +79,7 @@ This is the authoritative crate list. Update it in the change that adds a crate.
 | `lumenark-screen` | Asks the system for the color profiles of screens, and whether it converts colors itself (ADR-034, ADR-035) | Exists |
 | `lumenark-people` | Finds people in photos, and their hair, skin, eyes, and other parts, with small neural networks that are built in (ADR-045) | Exists |
 | `lumenark-pen` | Reads the pens and keys of drawing tablets on Wayland, where pens do not work like a mouse by themselves (ADR-043) | Exists |
-| `lumenark-heif` | Reads HEIC and AVIF files. Decodes AVIF itself, and HEIC with the system (ADR-040) | Exists |
+| `lumenark-heif` | Reads HEIC and AVIF files. AVIF pixels, and HEIC on Linux, come from the system libheif (ADR-048) | Exists |
 | `lumenark-ai` | AI provider trait, registry, Ollama, and the list of models that can be downloaded. Local ONNX models run in `lumenark-services` | Exists |
 | `lumenark-export` | Resizing, sharpening, watermarks, export presets. In `lumenark-image` and `lumenark-services` until then | Planned |
 | `lumenark-mcp` | Reusable MCP server frontend (rmcp), currently headless stdio | Exists |

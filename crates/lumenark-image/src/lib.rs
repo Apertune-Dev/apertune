@@ -9,6 +9,7 @@ mod black_point;
 mod brightness;
 mod brush;
 mod camera_profile;
+mod codecs;
 mod color;
 mod color_table;
 mod cpu;
@@ -32,6 +33,7 @@ mod highlights;
 mod histogram;
 mod hot_pixels;
 mod hue_table;
+mod jxl;
 mod lens;
 mod linear_image;
 mod lines;
@@ -59,7 +61,9 @@ mod upright;
 mod video;
 mod view;
 mod watermark;
+mod webp;
 
+pub use codecs::{codec_registry, rescan_codecs};
 pub use color::{
     Matrix as ColorMatrix, Rgb as ColorRgb, SRGB_FROM_WIDE, WIDE_FROM_SRGB, decode as decode_srgb,
     encode as encode_srgb, multiply as multiply_color,

@@ -36,6 +36,7 @@ use crate::settings::ai_settings::AiSettings;
 use crate::tether::TetherSettings;
 
 pub mod ai_settings;
+pub mod codecs;
 pub mod profiles;
 pub mod shortcut_settings;
 pub mod theme_settings;

@@ -6,6 +6,7 @@
 
 mod adjustments;
 mod capture_time;
+mod codec;
 mod color_grade;
 mod color_space;
 mod custom_metadata;
@@ -49,6 +50,7 @@ pub use capture_time::{
     CAPTURE_TIME_DETAILS_VERSION, CaptureTimeDetails, CaptureTimeOriginal, CaptureTimeProvenance,
     format_utc_offset, parse_utc_offset,
 };
+pub use codec::{CodecAvailability, CodecCapability, CodecInfo, CodecOperation, MissingCodec};
 pub use color_grade::{BlackWhite, ColorChange, ColorGrading, ColorMixer, MixerColor, ToneTint};
 pub use color_space::{ColorSpace, ExportColor, PrinterProfile, RenderingIntent};
 pub use custom_metadata::{

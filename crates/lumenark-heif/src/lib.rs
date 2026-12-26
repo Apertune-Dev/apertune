@@ -1,16 +1,14 @@
 //! Reads HEIC and AVIF photos (ADR-040).
 //!
 //! Both have the same structure, which this crate reads itself. AVIF pictures are decoded with
-//! `rav1d`. Those in HEIC files use HEVC, which is patented, so only decoders of the system are
-//! used for them: ImageIO on macOS, the HEVC extension of Windows, and libheif on Linux, which is
-//! not linked but loaded when it is needed.
+//! libheif. Those in HEIC files use HEVC, which is patented, so only decoders of the system are
+//! used for them: ImageIO on macOS, the HEVC extension of Windows, and libheif on Linux. libheif
+//! is not linked but loaded when it is needed.
 //!
-//! All `unsafe` code is in the modules `av1`, `libheif`, `macos`, and `windows`.
+//! All `unsafe` code is in the modules `libheif`, `macos`, and `windows`.
 
-mod av1;
 mod container;
-#[cfg(target_os = "linux")]
-mod libheif;
+pub mod libheif;
 #[cfg(target_os = "macos")]
 mod macos;
 mod photo;
@@ -20,6 +18,10 @@ mod windows;
 mod yuv;
 
 pub use container::is_heif;
+pub use libheif::{
+    AVIF_DECODE_MISSING, Av1Metadata, HEIC_DECODE_MISSING, LibheifStatus, rescan as rescan_libheif,
+    status as libheif_status,
+};
 pub use photo::{Cicp, Decoded, GainMapFormat, HeifPhoto, StoredGainMap};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -31,6 +33,8 @@ pub enum HeifError {
     /// Contains what the user can do about it.
     #[error("{0}")]
     MissingDecoder(&'static str),
+    #[error("{0}")]
+    MissingAv1Decoder(&'static str),
     #[error("the photo cannot be decoded: {0}")]
     Decoder(String),
 }
@@ -40,6 +44,11 @@ pub enum HeifError {
 /// AVIF photos do not need it.
 pub fn check_heic_decoder() -> Result<(), HeifError> {
     hevc::check()
+}
+
+/// Whether libheif can decode AVIF photos. Fails with what the user can do about it.
+pub fn check_avif_decoder() -> Result<(), HeifError> {
+    libheif::check_av1()
 }
 
 /// The decoder of the system. Both functions exist for all systems.

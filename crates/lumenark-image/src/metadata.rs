@@ -1,7 +1,7 @@
 //! Metadata that is copied from a photo to its exports.
 
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -525,6 +525,22 @@ fn kind_of(tag: exif::Tag) -> Kind {
 pub(crate) fn read_exif(decoder: &mut impl ImageDecoder, path: &Path) -> Option<Vec<u8>> {
     let exif = decoder.exif_metadata().ok().flatten();
     exif.or_else(|| tiff_exif(path))
+}
+
+/// The orientation in raw EXIF data. Damaged or missing data counts as upright.
+pub(crate) fn orientation_from_exif(exif: Option<&[u8]>) -> FileOrientation {
+    let value = exif.and_then(|bytes| {
+        let reader = exif::Reader::new()
+            .read_from_container(&mut Cursor::new(bytes))
+            .ok()?;
+        reader
+            .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+            .and_then(|field| field.value.get_uint(0))
+            .and_then(|value| u8::try_from(value).ok())
+    });
+    value
+        .and_then(FileOrientation::from_exif)
+        .unwrap_or(FileOrientation::NoTransforms)
 }
 
 /// XMP of a TIFF file. The decoder of `image` refuses it if the image is smaller.

@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use crate::container::{Container, Kind};
 
-/// Properties without which a picture cannot be decoded.
-const NEEDED: [&Kind; 3] = [b"hvcC", b"ispe", b"pixi"];
+/// Properties without which any picture cannot be decoded. The compression
+/// configuration (`hvcC` or `av1C`) is selected for each item below.
+const NEEDED: [&Kind; 2] = [b"ispe", b"pixi"];
 
 /// A file with the item `id`, and the parts that it consists of. `None` if something is missing.
 pub fn single_picture(container: &Container, id: u32) -> Option<Vec<u8>> {
@@ -30,6 +31,11 @@ pub fn single_picture(container: &Container, id: u32) -> Option<Vec<u8>> {
     let mut contents = Vec::new();
     for (number, id) in &items {
         let kind = container.item(*id)?.kind;
+        let configuration = match &kind {
+            b"hvc1" => Some(b"hvcC"),
+            b"av01" => Some(b"av1C"),
+            _ => None,
+        };
         // Parts are hidden, which the flag says.
         let mut info = vec![2, 0, 0, u8::from(*number != 1)];
         info.extend(number.to_be_bytes());
@@ -41,7 +47,9 @@ pub fn single_picture(container: &Container, id: u32) -> Option<Vec<u8>> {
         let mut list = Vec::new();
         for (kind, content) in container.properties(*id) {
             let property = match kind {
-                kind if NEEDED.contains(&kind) => boxed(kind, content),
+                kind if NEEDED.contains(&kind) || Some(kind) == configuration => {
+                    boxed(kind, content)
+                }
                 b"colr" => match neutral_colors(content) {
                     Some(content) => boxed(b"colr", &content),
                     None => continue,
@@ -53,7 +61,11 @@ pub fn single_picture(container: &Container, id: u32) -> Option<Vec<u8>> {
                 properties.push(property);
                 properties.len() - 1
             });
-            let is_essential = if kind == b"hvcC" { 0x8000 } else { 0 };
+            let is_essential = if Some(kind) == configuration {
+                0x8000
+            } else {
+                0
+            };
             list.push(u16::try_from(index + 1).ok()? | is_essential);
         }
         uses.extend(number.to_be_bytes());
@@ -87,7 +99,7 @@ pub fn single_picture(container: &Container, id: u32) -> Option<Vec<u8>> {
     }
     structure.extend(boxed(b"iprp", &item_properties));
 
-    let mut file = boxed(b"ftyp", b"heic\0\0\0\0mif1heicheix");
+    let mut file = boxed(b"ftyp", container.ftyp());
     // The length of the positions is known before their values.
     let positions = |start: usize| {
         let mut content = vec![0, 0, 0, 0, 0x44, 0];

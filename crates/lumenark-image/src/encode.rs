@@ -10,7 +10,6 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::error::EncodingError;
 use image::{ImageEncoder, RgbImage, RgbaImage};
-use image_webp::WebPEncoder;
 use lumenark_core::{ExportColor, ImageFormat};
 use tracing::debug;
 
@@ -19,7 +18,7 @@ use crate::error::ImageError;
 use crate::hdr_file;
 use crate::linear_image::LinearImage;
 use crate::metadata::Metadata;
-use crate::output_color::OutputColor;
+use crate::output_color::{FileEncoder, OutputColor};
 use crate::tiff_file;
 
 /// Bits per channel of PNG and TIFF files.
@@ -70,7 +69,7 @@ pub fn encode_image(
     debug!(path = %path.display(), ?options, "Encoding image");
 
     let format = detect_format(path)?;
-    validate_export_format(format)?;
+    validate_export_format(format, path)?;
     options.color.check_format(format)?;
     write_file(path, |writer| {
         write_image(image, metadata, format, options, writer)
@@ -145,7 +144,7 @@ fn write_file(
     Ok(())
 }
 
-fn validate_export_format(format: ImageFormat) -> Result<(), ImageError> {
+fn validate_export_format(format: ImageFormat, path: &Path) -> Result<(), ImageError> {
     if !format.is_exportable() {
         return Err(ImageError::UnsupportedFormat(format.to_string()));
     }
@@ -155,6 +154,10 @@ fn validate_export_format(format: ImageFormat) -> Result<(), ImageError> {
         return Err(ImageError::UnsupportedFormat(
             "DNG export copies the original file; use export_image_with_policy".to_string(),
         ));
+    }
+    // A missing system encoder is reported before a temporary file is created.
+    if format == ImageFormat::Webp {
+        crate::webp::check_encode(path)?;
     }
     Ok(())
 }
@@ -169,7 +172,7 @@ pub fn encode_image_to_memory(
     format: ImageFormat,
     options: EncodeOptions,
 ) -> Result<Vec<u8>, ImageError> {
-    validate_export_format(format)?;
+    validate_export_format(format, Path::new("<memory>"))?;
     options.color.check_format(format)?;
     let mut writer = Cursor::new(Vec::new());
     write_image(image, metadata, format, options, &mut writer)
@@ -203,41 +206,27 @@ fn write_image(
             write_with_xmp(file, &metadata, format, writer)
         }
         ImageFormat::Webp => {
-            // The image crate's WebP encoder is lossless-only (VP8L).
-            // Lossy WebP would need libwebp bindings; tracked as a future enhancement.
+            // Lossless WebP through the system libraries, like the previous bundled encoder.
+            // Availability was checked before writing started.
             let rgba = image.encode_file_8(&encoder);
-            let mut webp = WebPEncoder::new(writer);
-            // Empty blocks are not written.
-            webp.set_icc_profile(profile.unwrap_or_default());
-            webp.set_exif_metadata(metadata.exif().unwrap_or_default());
-            webp.set_xmp_metadata(metadata.xmp().unwrap_or_default());
-            let (width, height) = rgba.dimensions();
-            webp.encode(&rgba, width, height, image_webp::ColorType::Rgba8)
-                .map_err(|e| encoding_error(image::ImageFormat::WebP, e))
+            let file = crate::webp::encode(
+                &rgba,
+                profile.as_deref(),
+                metadata.exif().as_deref(),
+                metadata.xmp().as_deref(),
+            )
+            .map_err(|e| encoding_error(image::ImageFormat::WebP, e))?;
+            Ok(writer.write_all(&file)?)
         }
-        ImageFormat::Avif => {
-            // Accepted limitation: the image crate's AVIF encoder is 8-bit only.
-            // Tracking: docs/roadmap.md known gaps. A future change could use
-            // libavif bindings for more.
-            // Speed 4 matches the `cavif` default: a reasonable size/time tradeoff.
-            let rgba = image.encode_file_8(&encoder);
-            let mut file = Vec::new();
-            let mut avif = AvifEncoder::new_with_speed_quality(&mut file, 4, options.jpeg_quality);
-            if let Some(exif) = metadata.exif() {
-                avif.set_exif_metadata(exif)
-                    .map_err(image::ImageError::Unsupported)?;
-            }
-            rgba.write_with_encoder(avif)?;
-            if let Some(profile) = profile {
-                file = embed_xmp::profile_into_avif(&file, &profile).ok_or_else(|| {
-                    encoding_error(
-                        image::ImageFormat::Avif,
-                        "the color profile cannot be added",
-                    )
-                })?;
-            }
-            write_with_xmp(file, &metadata, format, writer)
-        }
+        ImageFormat::Avif => write_avif(
+            image,
+            &metadata,
+            format,
+            options.jpeg_quality,
+            &encoder,
+            profile,
+            writer,
+        ),
         ImageFormat::Tiff => tiff_file::write(
             image,
             &encoder,
@@ -256,6 +245,54 @@ fn write_image(
                 BitDepth::Sixteen => image.encode_file_16(&encoder).write_with_encoder(png),
             }?;
             write_with_xmp(file, &metadata, format, writer)
+        }
+    }
+}
+
+/// Write AVIF with the system encoder when it can preserve the requested output, and with the
+/// existing bundled encoder otherwise. HDR uses `encode_hdr_image` and keeps its direct rav1e path.
+fn write_avif(
+    image: &LinearImage,
+    metadata: &Metadata,
+    format: ImageFormat,
+    quality: u8,
+    encoder: &FileEncoder,
+    profile: Option<Vec<u8>>,
+    writer: &mut (impl Write + Seek),
+) -> image::ImageResult<()> {
+    let rgba = image.encode_file_8(encoder);
+    let exif = metadata.exif();
+    let xmp = metadata.xmp();
+    let system = lumenark_heif::libheif::encode_av1_with_metadata(
+        &rgba,
+        quality,
+        lumenark_heif::Av1Metadata {
+            exif: exif.as_deref(),
+            xmp: xmp.as_deref(),
+            icc: profile.as_deref(),
+        },
+    );
+    match system {
+        Ok(file) => Ok(writer.write_all(&file)?),
+        Err(error) => {
+            tracing::info!(%error, "libheif AVIF encoding failed; using the bundled fallback");
+            // Speed 4 matches the `cavif` default: a reasonable size/time tradeoff.
+            let mut file = Vec::new();
+            let mut avif = AvifEncoder::new_with_speed_quality(&mut file, 4, quality);
+            if let Some(exif) = exif {
+                avif.set_exif_metadata(exif)
+                    .map_err(image::ImageError::Unsupported)?;
+            }
+            rgba.write_with_encoder(avif)?;
+            if let Some(profile) = profile {
+                file = embed_xmp::profile_into_avif(&file, &profile).ok_or_else(|| {
+                    encoding_error(
+                        image::ImageFormat::Avif,
+                        "the color profile cannot be added",
+                    )
+                })?;
+            }
+            write_with_xmp(file, metadata, format, writer)
         }
     }
 }
@@ -516,7 +553,13 @@ mod tests {
         .unwrap();
 
         assert!(path.exists());
-        let decoded = image::open(&path).unwrap();
+        if !crate::webp::status().decode {
+            // The message says what to install.
+            let error = crate::decode::decode_image(&path).unwrap_err().to_string();
+            assert!(error.contains("libwebp"), "{error}");
+            return;
+        }
+        let decoded = crate::decode::decode_image(&path).unwrap().image;
         assert_eq!(decoded.width(), 50);
         assert_eq!(decoded.height(), 50);
         // WebP is lossless, so the pixel color should be preserved.

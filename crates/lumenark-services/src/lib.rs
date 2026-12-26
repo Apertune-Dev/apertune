@@ -70,8 +70,8 @@ pub use import::{
     ImportScan, ImportSource, ImportStep, ImportedPhoto, LibraryMatch, LoadedImportJobs, MatchKind,
     NewPhotoOptions, PhotoLook, RemovingStep, ScanOptions, ScanUpdate, StartingEdits, StoredCamera,
     StoredDestination, StoredDuplicate, StoredImportFile, StoredImportJob, StoredImportOptions,
-    StoredImportSource, StoredPath, StoredProblem, StoringStep, UsbCamera, WatchOptions,
-    WatchUpdate, WatchedFolder, find_devices, is_on_camera, parse_keywords,
+    StoredImportSource, StoredPath, StoredProblem, StoringStep, ThumbnailResult, UsbCamera,
+    WatchOptions, WatchUpdate, WatchedFolder, find_devices, is_on_camera, parse_keywords,
     read_missing_descriptions,
 };
 pub use library::{

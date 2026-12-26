@@ -218,7 +218,13 @@ impl LibraryView {
         let painter = ui.painter_at(rect);
         let visuals = ui.visuals();
         painter.rect_filled(rect, 3.0, visuals.widgets.inactive.weak_bg_fill);
-        self.paint_photo(&painter, id, rect.shrink(3.0), visuals.weak_text_color());
+        self.paint_photo(
+            ui,
+            &painter,
+            id,
+            rect.shrink(3.0),
+            visuals.weak_text_color(),
+        );
         if image.rating > 0 {
             let font = FontId::proportional(11.0);
             let text = format!("{} ★", image.rating);

@@ -27,17 +27,18 @@ safe Rust wrappers but are flagged below.
 | GPU compute / rendering | `wgpu` | MIT OR Apache-2.0 | Core of the image pipeline. Backends: Vulkan (NVIDIA/AMD/Intel/Linux), Metal (Apple Silicon/macOS), DirectX 12 (Windows), OpenGL ES (fallback). See `openspec/specs/gpu-compute/spec.md` |
 | Shader parameters | `bytemuck` | Zlib OR Apache-2.0 OR MIT | Typed data to GPU buffers |
 | Waiting for GPU setup | `pollster` | Apache-2.0 OR MIT | Runs `wgpu` async calls without a runtime |
-| Image types & basic ops | `image` | MIT OR Apache-2.0 | Decode/encode JPEG, PNG, WebP, TIFF, AVIF, etc. |
+| Image types & basic ops | `image` | MIT OR Apache-2.0 | Decode/encode JPEG, PNG, TIFF, AVIF, etc. WebP is not included; it uses the system libraries below (ADR-048) |
 | AVIF encoding (via `image`) | `ravif` + `rav1e` + `avif-serialize` | BSD-3-Clause / BSD-2-Clause / BSD-3-Clause | Pure-Rust AVIF encoder. Pulled in by the `avif` feature of `image`. 8-bit encode only. Lumenark adds the ICC profile, and uses `rav1e` with `avif-serialize` (BSD-3-Clause) directly for 10 bits and HDR (ADR-037) |
 | 16-bit floating point | `half` | MIT OR Apache-2.0 | Pixels of photos (ADR-018). Also used by `wgpu` |
 | RAW decoding | `flashraw` (`jpegxl`, `rayon`, `simd`) | MIT OR Apache-2.0 | Decodes and develops RAW files. Pure Rust (ADR-016). `jpegxl` adds `jxl-oxide` (MIT OR Apache-2.0) for newer Apple ProRAW files |
-| AVIF decoding | `rav1d` (no assembler code) | BSD-2-Clause | Port of `dav1d` to Rust (ADR-040). The assembler code is twice as fast, but every computer that builds the app would need `nasm` |
-| HEIC decoding on Linux | libheif 1.13 or newer, loaded with `libloading` | LGPLv3 (libheif) ⚠️, ISC (`libloading`) | Not linked and not shipped. Users install it, with a decoder for HEVC (ADR-040) |
+| AVIF decoding | libheif, loaded with `libloading` | LGPLv3 (libheif) ⚠️, ISC (`libloading`) | Not linked and not shipped. Users install it, with an AV1 decoder (ADR-048). Replaces the previous bundled `rav1d` decoder |
+| HEIC decoding on Linux | libheif 1.13 or newer, loaded with `libloading` | LGPLv3 (libheif) ⚠️, ISC (`libloading`) | Not linked and not shipped. Users install it, with a decoder for HEVC (ADR-048) |
 | HEIC decoding on macOS and Windows | `objc2-image-io`, `objc2-core-foundation`; `windows` | Zlib OR Apache-2.0 OR MIT; MIT OR Apache-2.0 | Decoders of the system: ImageIO, and the Windows Imaging Component. Same versions as in `wgpu` |
 | ICC profiles | `moxcms` | BSD-3-Clause OR Apache-2.0 | Color management in pure Rust (ADR-019). Also used by `image` |
 | TIFF export | `tiff` (no features) | MIT | `image` cannot write EXIF data to TIFF files |
 | CMYK JPEG export | `jpeg-encoder` | (MIT OR Apache-2.0) AND IJG | `image` cannot write CMYK. Pure Rust. This software is based in part on the work of the Independent JPEG Group, see `NOTICE` |
-| WebP export | `image-webp` | MIT OR Apache-2.0 | `image` cannot write XMP to WebP files. Already used by `image` |
+| WebP opening and export | libwebp + libwebpmux, loaded with `libloading` | BSD-3-Clause, ISC (`libloading`) | Not linked and not shipped. Users install them (ADR-048). Export stays lossless, with ICC, EXIF, and XMP metadata |
+| JPEG XL opening | libjxl, loaded with `libloading`; headers and metadata with `jxl-oxide` | BSD-3-Clause (libjxl), MIT OR Apache-2.0 (`jxl-oxide`), ISC (`libloading`) | Not linked and not shipped. Users install libjxl (ADR-048). `jxl-oxide` reads headers and metadata only, never pixels. Apple ProRAW keeps its own JPEG XL path inside `flashraw` |
 | Lens database | Data of Lensfun in `assets/lensfun/` | CC BY-SA 3.0 | Distortion, color fringes, vignetting. The library (LGPL) is not used (ADR-021) |
 | Reading the lens database, and compressing files in backups (`flate2`) | `roxmltree`, `flate2` | MIT OR Apache-2.0 | XML and gzip, pure Rust. Already used by other dependencies |
 | Font rasterization (watermarks) | `ab_glyph` | Apache-2.0 | Pure-Rust glyph rasterization for text watermarks on export |
@@ -149,7 +150,10 @@ Items marked **⚠️** require license review before inclusion:
   not part of any download (ADR-030). Used only for tethered capture. Importing uses
   `mtp-rs`.
 - **libheif**: LGPLv3. Loaded while the app runs if the user has installed it, and not part of
-  any download (ADR-040). Used only for HEIC photos on Linux.
+  any download (ADR-048). Used for HEIC photos on Linux and for AVIF photos.
+- **libwebp / libwebpmux / libjxl**: BSD-3-Clause. Loaded while the app runs if the user has
+  installed them, and not part of any download (ADR-048). Used for WebP and standalone JPEG XL
+  photos. If they are missing, the app shows installation guidance instead of the photo.
 - **HEVC**: The format inside HEIC files is covered by patents, whatever the license of a decoder.
   The app contains no decoder for it, and none may be added (ADR-040).
 - **lcms2**: MIT licensed — fully compatible with Apache-2.0.

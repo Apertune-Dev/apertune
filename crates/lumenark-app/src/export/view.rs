@@ -17,9 +17,11 @@ use lumenark_services::{OutputColor, OverwritePolicy};
 use crate::app::{LumenarkApp, Module};
 use crate::export::run::{QueuedPhoto, describe};
 use crate::library::view::{
-    FOOTER, GridLayout, paint_badge, paint_no_preview, paint_texture, photo_count,
+    FOOTER, GridLayout, paint_badge, paint_missing_codec, paint_no_preview, paint_texture,
+    photo_count,
 };
 use crate::settings::ui_black_point;
+use crate::thumbnail_textures::ThumbnailFailure;
 
 /// File formats offered in the Export module, with their labels.
 const FORMATS: [(ImageFormat, &str); 6] = [
@@ -227,6 +229,10 @@ impl LumenarkApp {
         let thumbnails = &self.library.thumbnails;
         if let Some(texture) = thumbnails.get(id) {
             paint_texture(&painter, texture, photo, Color32::WHITE);
+        } else if let Some(ThumbnailFailure::MissingCodec(missing)) = thumbnails.failure(id) {
+            let hover = ui.scope_id().with((id, "missing_codec"));
+            let weak = visuals.weak_text_color();
+            paint_missing_codec(ui, &painter, photo, weak, hover, missing);
         } else if thumbnails.has_failed(id) || self.catalog.is_none() {
             paint_no_preview(&painter, photo, visuals.weak_text_color());
         }
@@ -313,9 +319,7 @@ impl LumenarkApp {
             egui::ComboBox::from_id_salt("export format")
                 .selected_text(format_label(self.settings.export_format))
                 .show_ui(ui, |ui| {
-                    for (format, label) in FORMATS {
-                        ui.selectable_value(&mut self.settings.export_format, format, label);
-                    }
+                    ui_export_format_choices(ui, &mut self.settings.export_format);
                 });
         });
         if matches!(
@@ -623,6 +627,36 @@ pub(crate) fn format_label(format: ImageFormat) -> &'static str {
         .map_or("Unknown", |(_, label)| *label)
 }
 
+/// The offered file formats. A format whose encoder is missing is disabled and shows the
+/// guidance from the codec registry on hover. Execution checks the availability again before
+/// writing a file.
+fn ui_export_format_choices(ui: &mut egui::Ui, chosen: &mut ImageFormat) {
+    let registry = lumenark_image::codec_registry();
+    for (format, label) in FORMATS {
+        match export_encoder_missing(&registry, format) {
+            None => {
+                ui.selectable_value(chosen, format, label);
+            }
+            Some(guidance) => {
+                ui.add_enabled_ui(false, |ui| {
+                    ui.selectable_value(chosen, format, label)
+                        .on_disabled_hover_text(guidance);
+                });
+            }
+        }
+    }
+}
+
+/// The guidance for a format whose encoder is missing. Formats without a row, and formats whose
+/// encoder is built in, installed, or a compatibility fallback, stay chooseable.
+fn export_encoder_missing(
+    registry: &[lumenark_core::CodecInfo],
+    format: ImageFormat,
+) -> Option<&str> {
+    let exporting = &registry.iter().find(|row| row.format == format)?.exporting;
+    (!exporting.status.is_usable()).then_some(exporting.detail.as_str())
+}
+
 pub(crate) fn resize_label(target: Option<ResizeTarget>) -> &'static str {
     RESIZES
         .iter()
@@ -635,4 +669,48 @@ fn policy_label(policy: OverwritePolicy) -> &'static str {
         .iter()
         .find(|(p, _)| *p == policy)
         .map_or("Ask", |(_, label)| *label)
+}
+
+#[cfg(test)]
+mod tests {
+    use lumenark_core::{CodecAvailability, CodecCapability, CodecInfo};
+
+    use super::*;
+
+    fn row(format: ImageFormat, status: CodecAvailability) -> CodecInfo {
+        CodecInfo {
+            format,
+            opening: CodecCapability::built_in("test"),
+            exporting: CodecCapability::new(status, "test", "Install the encoder and restart"),
+        }
+    }
+
+    #[test]
+    fn missing_encoders_are_disabled_with_guidance() {
+        let registry = vec![
+            row(ImageFormat::Jpeg, CodecAvailability::BuiltIn),
+            row(ImageFormat::Png, CodecAvailability::BuiltIn),
+            row(ImageFormat::Tiff, CodecAvailability::BuiltIn),
+            row(ImageFormat::Dng, CodecAvailability::BuiltIn),
+            row(ImageFormat::Webp, CodecAvailability::Missing),
+            // The bundled fallback keeps AVIF chooseable.
+            row(ImageFormat::Avif, CodecAvailability::Fallback),
+        ];
+        for format in [
+            ImageFormat::Jpeg,
+            ImageFormat::Png,
+            ImageFormat::Tiff,
+            ImageFormat::Dng,
+            ImageFormat::Avif,
+        ] {
+            assert_eq!(export_encoder_missing(&registry, format), None, "{format}");
+        }
+        assert_eq!(
+            export_encoder_missing(&registry, ImageFormat::Webp),
+            Some("Install the encoder and restart")
+        );
+        // A format without a row stays chooseable; execution checks again.
+        let empty = Vec::new();
+        assert_eq!(export_encoder_missing(&empty, ImageFormat::Webp), None);
+    }
 }
