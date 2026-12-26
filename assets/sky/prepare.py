@@ -2,11 +2,11 @@
 """Download the freely licensed photos of COCO 2017, and store them small with their sky.
 
     pip install numpy pillow
-    python3 assets/sky/prepare.py train 4500 <folder with the annotations> <folder for the result>
-    python3 assets/sky/prepare.py val 300 <folder with the annotations> <folder for the result>
+    python3 assets/sky/prepare.py train 20000 <folder with the annotations> <folder for the result>
+    python3 assets/sky/prepare.py val 600 <folder with the annotations> <folder for the result>
 
 The annotations are the four `panoptic_…2017` files of `panoptic_annotations_trainval2017.zip` from
-https://cocodataset.org. The number is how many photos without sky are used besides all that have it.
+https://cocodataset.org. The number is how many photos are used at most. Those with sky come first.
 """
 
 import io
@@ -27,29 +27,52 @@ PHOTOS = "https://s3.amazonaws.com/images.cocodataset.org"
 # Creative Commons Attribution, no known restrictions, and work of the government of the USA.
 # Photos that do not allow commercial use, or changes, are never downloaded.
 LICENSES = {4, 7, 8}
-SKY = "sky-other-merged"
-# Things that can look like sky.
-SIMILAR = {
-    "sea", "river", "water-other", "snow", "sand", "ceiling-merged", "mountain-merged",
-    "wall-other-merged", "window-other", "window-blind",
-}  # fmt: skip
+# What the network learns to tell apart. The number of a group is its place here, plus 1, and 0 is
+# not known. Only the first one is used later, but knowing water and snow helps to find the sky.
+GROUPS = [
+    {"sky-other-merged"},
+    {"sea", "river", "water-other"},
+    {"snow"},
+    {
+        "sand",
+        "gravel",
+        "dirt-merged",
+        "road",
+        "pavement-merged",
+        "platform",
+        "railroad",
+        "playingfield",
+    },
+    {"wall-brick", "wall-stone", "wall-tile", "wall-wood", "wall-other-merged"},
+    {"ceiling-merged"},
+    {"window-other", "window-blind", "curtain", "door-stuff", "mirror-stuff", "light"},
+    {"mountain-merged", "rock-merged"},
+    {"tree-merged", "grass-merged", "flower"},
+    {"building-other-merged", "house", "bridge", "roof", "tent", "fence-merged", "net"},
+]
+# Everything else that is not an object, and objects, such as people and cars.
+OTHER, OBJECT = len(GROUPS) + 1, len(GROUPS) + 2
 
 
-def choose(data, without_sky):
-    """The annotations of all photos with sky, and of some without it."""
-    names = {category["id"]: category["name"] for category in data["categories"]}
+def group(category):
+    for number, names in enumerate(GROUPS):
+        if category["name"] in names:
+            return number + 1
+    return OBJECT if category["isthing"] else OTHER
+
+
+def choose(data, most):
+    """The annotations of all photos with sky, and then of those without it."""
+    skies = {category["id"] for category in data["categories"] if group(category) == 1}
     allowed = {image["id"] for image in data["images"] if image["license"] in LICENSES}
-    sky, similar, other = [], [], []
+    sky, other = [], []
     for annotation in data["annotations"]:
-        if annotation["image_id"] not in allowed:
-            continue
-        kinds = {names[part["category_id"]] for part in annotation["segments_info"]}
-        group = sky if SKY in kinds else similar if kinds & SIMILAR else other
-        group.append(annotation)
+        if annotation["image_id"] in allowed:
+            has_sky = any(part["category_id"] in skies for part in annotation["segments_info"])
+            (sky if has_sky else other).append(annotation)
     random.seed(1)
-    random.shuffle(similar)
     random.shuffle(other)
-    return sky + similar[: without_sky * 2 // 3] + other[: without_sky // 3]
+    return (sky + other)[:most]
 
 
 def download(url):
@@ -62,11 +85,11 @@ def download(url):
 
 
 def main():
-    split, without_sky, source, target = sys.argv[1], int(sys.argv[2]), *map(Path, sys.argv[3:5])
+    split, most, source, target = sys.argv[1], int(sys.argv[2]), *map(Path, sys.argv[3:5])
     data = json.loads((source / f"panoptic_{split}2017.json").read_text())
     images = {image["id"]: image for image in data["images"]}
-    sky_ids = {category["id"] for category in data["categories"] if category["name"] == SKY}
-    chosen = choose(data, without_sky)
+    groups = {category["id"]: group(category) for category in data["categories"]}
+    chosen = choose(data, most)
     folder = f"panoptic_{split}2017"
     with zipfile.ZipFile(source / f"{folder}.zip") as archive:
         labels = {a["image_id"]: archive.read(f"{folder}/{a['file_name']}") for a in chosen}
@@ -79,27 +102,30 @@ def main():
         photo = Image.open(io.BytesIO(body)).convert("RGB")
         colors = np.asarray(Image.open(io.BytesIO(labels[number])).convert("RGB")).astype(np.uint32)
         parts = colors[..., 0] + 256 * colors[..., 1] + 65536 * colors[..., 2]
-        sky = [p["id"] for p in annotation["segments_info"] if p["category_id"] in sky_ids]
+        kinds = np.zeros(parts.shape, np.uint8)
+        for part in annotation["segments_info"]:
+            kinds[parts == part["id"]] = groups[part["category_id"]]
         scale = SIDE / max(photo.size)
         size = tuple(max(1, round(side * scale)) for side in photo.size)
 
-        def small(picture):
-            return np.asarray(picture.resize(size, Image.BOX if scale < 1 else Image.BILINEAR))
-
-        def mask(is_in):
-            return small(Image.fromarray((is_in * 255).astype(np.uint8)))
-
-        # Red, green, blue, sky, and how much is not known.
-        result = np.zeros((SIDE, SIDE, 5), np.uint8)
-        result[..., 4] = 255
+        # Red, green, blue, and the number of the group.
+        result = np.zeros((SIDE, SIDE, 4), np.uint8)
         area = result[: size[1], : size[0]]
-        area[..., :3], area[..., 3], area[..., 4] = small(photo), mask(np.isin(parts, sky)), mask(parts == 0)
+        area[..., :3] = photo.resize(size, Image.BOX if scale < 1 else Image.BILINEAR)
+        area[..., 3] = Image.fromarray(kinds).resize(size, Image.NEAREST)
         return (number, *size), result
 
     with ThreadPoolExecutor(24) as pool:
-        found = [entry for entry in pool.map(load, chosen) if entry]
-    np.save(target / f"{split}_info.npy", np.array([info for info, _ in found]))
-    np.save(target / f"{split}.npy", np.stack([result for _, result in found]))
+        # One after the other, because all of them would need much memory.
+        shape = (len(chosen), SIDE, SIDE, 4)
+        stored = np.lib.format.open_memmap(target / f"{split}.npy", "w+", np.uint8, shape)
+        found = []
+        for start in range(0, len(chosen), 500):
+            for entry in pool.map(load, chosen[start : start + 500]):
+                if entry:
+                    stored[len(found)] = entry[1]
+                    found.append(entry[0])
+    np.save(target / f"{split}_info.npy", np.array(found))
     print(f"Stored {len(found)} of {len(chosen)} photos")
 
 

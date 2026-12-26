@@ -2,9 +2,9 @@
 """Train the network that finds the sky, with the files of `prepare.py`, and write it as ONNX.
 
     pip install numpy torch onnx
-    python3 assets/sky/train.py <folder of prepare.py> 16 assets/sky/sky.onnx
+    python3 assets/sky/train.py <folder of prepare.py> 14 assets/sky/sky.onnx
 
-This takes one to two hours on a computer with four processor cores, without a graphics card.
+This takes about two hours on a computer with four processor cores, without a graphics card.
 """
 
 import copy
@@ -23,6 +23,8 @@ from torch import nn
 SIDE = 256
 STORED = 320
 BATCH = 24
+# The groups of `prepare.py`, with those that are not known.
+GROUPS = 13
 
 
 def conv(before, after, size=3, stride=1, groups=1, dilation=1):
@@ -67,13 +69,22 @@ class Sky(nn.Module):
         self.view = nn.Sequential(nn.Conv2d(128, 96, 1), nn.ReLU(True))
         self.mix = conv(128 + 96, 96, 1)
         self.up = nn.ModuleList([conv(96, 48, 1)])
-        self.side = nn.ModuleList([conv(80, 48, 1), conv(40, 48, 1), conv(24, 32, 1), conv(16, 16, 1)])
+        self.side = nn.ModuleList(
+            [conv(80, 48, 1), conv(40, 48, 1), conv(24, 32, 1), conv(16, 16, 1)]
+        )
         self.join = nn.ModuleList(
-            [Block(48, 48, wide=2), Block(48, 32, wide=2), Block(32, 16, wide=2), Block(16, 16, wide=2)]
+            [
+                Block(48, 48, wide=2),
+                Block(48, 32, wide=2),
+                Block(32, 16, wide=2),
+                Block(16, 16, wide=2),
+            ]
         )
         self.last = nn.Conv2d(16, 1, 3, padding=1)
+        # Only for the training: what each of 32 × 32 places is.
+        self.kinds = nn.Conv2d(32, GROUPS, 1)
 
-    def forward(self, x):
+    def forward(self, x, with_kinds=False):
         """Logarithms of the odds, with half as many pixels in both directions."""
         x = (x - 0.45) / 0.25
         a = self.s0(x)
@@ -83,9 +94,12 @@ class Sky(nn.Module):
         e = self.s4(d)
         view = self.view(e.mean((2, 3), keepdim=True)).expand(-1, -1, e.shape[2], e.shape[3])
         y = self.up[0](self.mix(torch.cat([e, view], 1)))
+        kinds = None
         for skip, side, join in zip((d, c, b, a), self.side, self.join):
+            if skip is b and with_kinds:
+                kinds = self.kinds(y)
             y = join(F.interpolate(y, scale_factor=2, mode="nearest") + side(skip))
-        return self.last(y)
+        return (self.last(y), kinds) if with_kinds else self.last(y)
 
 
 def large(odds):
@@ -93,12 +107,16 @@ def large(odds):
 
 
 def cut(data, numbers, places):
-    """Photos, their sky, and how much is known."""
-    parts = torch.from_numpy(data[numbers]).permute(0, 3, 1, 2).float() / 255
-    parts[:, 4] = 1 - parts[:, 4]
-    grid = F.affine_grid(torch.from_numpy(places), (len(numbers), 5, SIDE, SIDE), align_corners=False)
+    """Photos, their sky, how much is known, and the number of the group."""
+    stored = torch.from_numpy(data[numbers]).permute(0, 3, 1, 2).float()
+    kinds = stored[:, 3:4]
+    parts = torch.cat([stored[:, :3] / 255, (kinds == 1).float(), (kinds > 0).float()], 1)
+    grid = F.affine_grid(
+        torch.from_numpy(places), (len(numbers), 5, SIDE, SIDE), align_corners=False
+    )
     parts = F.grid_sample(parts, grid, "bilinear", "zeros", False)
-    return parts[:, :3], parts[:, 3:4], parts[:, 4:5]
+    kinds = F.grid_sample(kinds, grid, "nearest", "zeros", False)
+    return parts[:, :3], parts[:, 3:4], parts[:, 4:5], kinds[:, 0].long()
 
 
 def changed(data, info, numbers, rng):
@@ -116,7 +134,7 @@ def changed(data, info, numbers, rng):
         cos, sin = math.cos(angle) * side / STORED, math.sin(angle) * side / STORED
         half = STORED / 2
         place[:] = [[mirror * cos, -sin, x / half - 1], [mirror * sin, cos, y / half - 1]]
-    photo, sky, known = cut(data, numbers, places)
+    photo, sky, known, kinds = cut(data, numbers, places)
 
     def some(least, most, shape=(count, 1, 1, 1)):
         return torch.empty(shape).uniform_(least, most)
@@ -127,7 +145,7 @@ def changed(data, info, numbers, rng):
     grey = photo.mean(1, keepdim=True)
     photo = grey + (photo - grey) * torch.where(some(0, 1) < 0.06, torch.zeros(1), some(0.5, 1.5))
     photo = (photo + torch.randn_like(photo) * some(0, 0.04)).clamp(0, 1) * is_photo
-    return photo, sky, (known > 0.9).float()
+    return photo, sky, (known > 0.9).float(), kinds
 
 
 def whole(data, info, numbers):
@@ -137,7 +155,7 @@ def whole(data, info, numbers):
         width, height = info[number, 1:]
         side = max(width, height) / STORED
         place[:] = [[side, 0, width / STORED - 1], [0, side, height / STORED - 1]]
-    photo, sky, known = cut(data, numbers, places)
+    photo, sky, known, _ = cut(data, numbers, places)
     return photo, sky, (known > 0.9).float()
 
 
@@ -178,15 +196,19 @@ def train(folder, epochs):
     for epoch in range(epochs):
         order = rng.permutation(len(data))
         for start in range(0, len(order) - BATCH + 1, BATCH):
-            photo, sky, known = changed(data, info, np.sort(order[start : start + BATCH]), rng)
+            photo, sky, known, kinds = changed(
+                data, info, np.sort(order[start : start + BATCH]), rng
+            )
             with torch.autocast("cpu", torch.bfloat16):
-                odds = net(photo.contiguous(memory_format=torch.channels_last))
+                odds, guess = net(photo.contiguous(memory_format=torch.channels_last), True)
             odds = large(odds.float())
             each = F.binary_cross_entropy_with_logits(odds, sky, reduction="none")
             loss = (each * known).sum() / known.sum().clamp(1)
             found, sky = torch.sigmoid(odds) * known, sky * known
             both, sizes = (found * sky).sum((1, 2, 3)), found.sum((1, 2, 3)) + sky.sum((1, 2, 3))
             loss = loss + 0.5 * (1 - (2 * both + 50) / (sizes + 50)).mean()
+            kinds = kinds[:, 4::8, 4::8]
+            loss = loss + 0.4 * F.cross_entropy(guess.float(), kinds, ignore_index=0)
             optimizer.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), 2.0)
@@ -201,7 +223,10 @@ def train(folder, epochs):
                     else:
                         old.copy_(new)
         torch.save(average.state_dict(), folder / "sky.pt")
-        print(f"{epoch + 1}: {time.time() - started:.0f} s, {report(average, other, other_info)}", flush=True)
+        print(
+            f"{epoch + 1}: {time.time() - started:.0f} s, {report(average, other, other_info)}",
+            flush=True,
+        )
     return average
 
 
