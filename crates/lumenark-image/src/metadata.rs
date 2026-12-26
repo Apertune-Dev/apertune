@@ -187,7 +187,10 @@ impl Metadata {
         let is_complete = result.fields().iter().all(|field| is_kept(field.tag));
         // Writing the data again would damage the notes of the manufacturer, which can also
         // contain anything.
+        // Comments live in XMP only. They must not make an otherwise complete EXIF
+        // selection look partial and cause MakerNote data to be discarded.
         let has_everything = MetadataParts {
+            comments: true,
             edits: false,
             ..parts
         } == MetadataParts::ALL;
@@ -888,6 +891,18 @@ mod tests {
                 .fields()
                 .iter()
                 .any(|f| f.tag == exif::Tag::MakerNote)
+        );
+        let without_comments = MetadataParts {
+            comments: false,
+            ..MetadataParts::ALL
+        };
+        let export = metadata.for_export(without_comments, &current, None);
+        assert!(
+            export
+                .fields()
+                .iter()
+                .any(|f| f.tag == exif::Tag::MakerNote),
+            "the XMP-only Comments choice must not discard MakerNote data"
         );
 
         let mut details = CaptureTimeDetails::new(CaptureTimeProvenance::User);

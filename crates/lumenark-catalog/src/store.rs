@@ -456,7 +456,8 @@ impl Catalog {
 
     /// Create a virtual copy: a new entry for the same file with its own edits.
     ///
-    /// The copy starts with the edits of `id`. The file itself is not duplicated.
+    /// The copy starts with the edits and the comment thread of `id`, with unchanged comment
+    /// IDs and revisions. The file itself is not duplicated.
     pub fn create_variant(&self, id: ImageId) -> Result<ImageRef, CatalogError> {
         let tx = self.write_transaction()?;
         let (mut image, mut graph) = self.get_image(id)?;
@@ -481,6 +482,14 @@ impl Catalog {
         tx.execute(
             "INSERT INTO custom_field_values (image_id, field_id, value)
              SELECT ?1, field_id, value FROM custom_field_values WHERE image_id = ?2",
+            params![image.id.to_string(), id.to_string()],
+        )?;
+        // The copy starts with the complete comment thread, including tombstones, with
+        // unchanged comment IDs and revisions. Later changes are independent.
+        tx.execute(
+            "INSERT INTO photo_comments (image_id, id, author, body, created_at, revision, deleted)
+             SELECT ?1, id, author, body, created_at, revision, deleted
+             FROM photo_comments WHERE image_id = ?2",
             params![image.id.to_string(), id.to_string()],
         )?;
         FOLDERS.copy_links(self, id, image.id)?;

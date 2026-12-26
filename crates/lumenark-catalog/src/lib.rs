@@ -5,6 +5,7 @@
 
 mod audit;
 mod backup;
+mod comments;
 mod companions;
 mod custom_metadata;
 mod descriptions;
@@ -29,6 +30,7 @@ pub use audit::{
 pub use backup::{
     ExtraFile, check_catalog, copy_catalog, extra_files, image_count, is_intact, replace_catalog,
 };
+pub use comments::CommentMergeReport;
 pub use companions::Companion;
 pub use descriptions::CaptureTimeUpdate;
 pub use error::CatalogError;

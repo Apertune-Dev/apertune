@@ -92,6 +92,9 @@ fn ui_develop_preview(ui: &mut egui::Ui, preview: &DevelopReimportPreviewReport)
             let name = issue.field_name.as_deref().unwrap_or("Custom metadata");
             ui.label(format!("{name}: {}", issue.message));
         }
+        for issue in &item.comment_issues {
+            ui.weak(format!("Comments not imported: {}", issue.reason));
+        }
         if let Some(outcome) = &item.develop {
             let report = &outcome.report;
             let provenance = &report.provenance;
@@ -245,8 +248,10 @@ impl LumenarkApp {
         let count = self.sidecars.wanted_unread.len();
         let title = format!("Overwrite the sidecars of {}?", photo_count(count));
         let text = "These files contain ratings, keywords, titles, or edits that are not in the \
-                    library. They are lost if you overwrite the files. To keep them, cancel and \
-                    re-import the metadata first. Edits of other applications stay in the files.";
+                    library. Those standard values can be lost if you overwrite the files. To keep \
+                    them, cancel and re-import the metadata first. Edits of other applications stay \
+                    in the files. Unknown or newer comments still block overwriting; re-import them \
+                    explicitly so the threads can be merged.";
         let unread = &self.sidecars.wanted_unread;
         let answer = ui_confirm_with(ctx, &title, text, "Overwrite", |ui| {
             ui.add_space(4.0);
@@ -273,8 +278,10 @@ impl LumenarkApp {
     /// Ask before metadata is replaced or files are overwritten.
     pub(crate) fn ui_sidecar_questions(&mut self, ctx: &egui::Context) {
         if self.sidecars.asks_to_overwrite {
-            let text = "Ratings, keywords, titles, and others that exist only in these files are lost. \
-                        Edits of other applications stay in the files.";
+            let text = "Ratings, keywords, titles, and other standard values that exist only in \
+                        these files can be lost. Edits of other applications stay in the files. \
+                        Unknown or newer comments still block overwriting and require an explicit \
+                        re-import so the threads can be merged.";
             let title = "Overwrite the sidecars?";
             if let Some(answer) = ui_confirm(ctx, title, text, "Overwrite") {
                 self.sidecars.asks_to_overwrite = false;
@@ -287,9 +294,11 @@ impl LumenarkApp {
         } else if self.sidecars.reimport_preview.is_some() {
             self.ui_reimport_preview(ctx);
         } else if !self.library.photos_to_reimport.is_empty() {
-            let text = "All metadata in the library, such as ratings and keywords, is replaced with \
-                        those in the XMP sidecars. This cannot be undone. Edits are replaced only \
-                        if Lumenark wrote them, and stay in the history.";
+            let text = "Standard metadata in the library, such as ratings and keywords, is replaced \
+                        with those in the XMP sidecars. This cannot be undone. Edits are replaced \
+                        only if Lumenark wrote them, and stay in the history. Comments are merged by \
+                        stable ID and revision instead of replaced; unreadable comment envelopes are \
+                        reported and are not partially imported.";
             let title = "Re-import metadata from sidecars?";
             if let Some(answer) = ui_confirm(ctx, title, text, "Re-import") {
                 let ids = std::mem::take(&mut self.library.photos_to_reimport);
@@ -306,7 +315,7 @@ impl LumenarkApp {
             return;
         };
         let title = format!("Re-import {}?", photo_count(preview.photos.len()));
-        let text = "Standard and custom metadata are replaced by this re-import. Review the foreign develop mappings and all compatibility issues. Confirmed foreign mappings change only their corresponding global controls; unrelated develop edits and foreign XMP are preserved.";
+        let text = "Standard and custom metadata are replaced by this re-import. Comments are merged by stable ID and revision, so entries unique to either side survive; an unreadable envelope is reported without partially importing its entries. Review the foreign develop mappings and all compatibility issues. Confirmed foreign mappings change only their corresponding global controls; unrelated develop edits and foreign XMP are preserved.";
         let answer = ui_confirm_with(ctx, &title, text, "Re-import", |ui| {
             egui::ScrollArea::vertical()
                 .max_height(280.0)
@@ -344,11 +353,16 @@ impl LumenarkApp {
         let Some(catalog) = &self.catalog else { return };
         match preview_develop_reimport(catalog, &ids) {
             Ok(preview) => {
-                if preview.photos.iter().any(|item| item.develop.is_some()) {
+                let needs_details = preview.photos.iter().any(|item| {
+                    item.develop.is_some()
+                        || !item.custom_metadata_issues.is_empty()
+                        || !item.comment_issues.is_empty()
+                });
+                if needs_details {
                     self.sidecars.reimport_preview = Some(preview);
                 } else {
-                    // No foreign develop settings: retain the shorter native
-                    // metadata confirmation and its existing behavior.
+                    // No settings that need a detailed review: retain the shorter
+                    // native metadata confirmation and its existing behavior.
                     self.library.photos_to_reimport = ids;
                 }
             }
@@ -408,6 +422,12 @@ impl LumenarkApp {
         if developed > 0 {
             parts.push(format!("{developed} foreign develop mappings"));
         }
+        if !report.comment_issues.is_empty() {
+            parts.push(format!(
+                "{} with comments not imported",
+                report.comment_issues.len()
+            ));
+        }
         let text = format!("Metadata: {}", parts.join(", "));
         match report.failed.first() {
             Some(first) => {
@@ -416,7 +436,15 @@ impl LumenarkApp {
                 let count = report.failed.len();
                 self.show_error(&format!("{text}, {count} failed"), &reason);
             }
-            None => self.show_status(text),
+            None => {
+                if let Some(first) = report.comment_issues.first() {
+                    let name = first.path.file_name().unwrap_or_default().display();
+                    let reason = std::io::Error::other(format!("{name}: {}", first.reason));
+                    self.show_error(&text, &reason);
+                } else {
+                    self.show_status(text);
+                }
+            }
         }
     }
 

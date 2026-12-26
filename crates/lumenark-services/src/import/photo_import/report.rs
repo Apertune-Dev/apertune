@@ -89,6 +89,8 @@ pub struct ImportReport {
     pub develop: Vec<DevelopImportSummary>,
     /// Custom fields that were not applied exactly as their XMP entries described.
     pub custom_metadata_issues: Vec<CustomMetadataIssue>,
+    /// Comment envelopes that were not imported. Standard metadata was still imported.
+    pub comment_issues: Vec<FailedFile>,
     pub is_cancelled: bool,
 }
 

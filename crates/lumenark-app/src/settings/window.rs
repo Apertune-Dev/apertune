@@ -4,6 +4,7 @@ use eframe::egui;
 use lumenark_services::{use_starting_detail, use_starting_lens};
 
 use crate::app::{LumenarkApp, Module};
+use crate::settings::collaboration::CollaborationEditor;
 use crate::settings::default_dock;
 use crate::settings::shortcut_settings::ShortcutEditor;
 
@@ -16,6 +17,7 @@ pub(crate) enum SettingsPage {
     Appearance,
     Import,
     Metadata,
+    Collaboration,
     Color,
     Pen,
     Export,
@@ -27,11 +29,12 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::General,
         Self::Appearance,
         Self::Import,
         Self::Metadata,
+        Self::Collaboration,
         Self::Color,
         Self::Pen,
         Self::Export,
@@ -48,6 +51,7 @@ impl SettingsPage {
             Self::Appearance => "Appearance",
             Self::Import => "Import",
             Self::Metadata => "Metadata",
+            Self::Collaboration => "Collaboration",
             Self::Color => "Screen and print",
             Self::Pen => "Pen and tablet",
             Self::Export => "Export",
@@ -65,6 +69,7 @@ pub(crate) struct SettingsWindow {
     is_open: bool,
     page: SettingsPage,
     pub shortcuts: ShortcutEditor,
+    pub collaboration: CollaborationEditor,
 }
 
 impl SettingsWindow {
@@ -86,6 +91,7 @@ impl SettingsWindow {
         self.is_open = true;
         self.page = page.unwrap_or(self.page);
         self.shortcuts.cancel();
+        self.collaboration.cancel();
     }
 }
 
@@ -150,6 +156,7 @@ impl LumenarkApp {
         self.settings_window.is_open = is_open;
         if !is_open {
             self.settings_window.shortcuts.cancel();
+            self.settings_window.collaboration.cancel();
             self.plugin_window.forget();
         }
     }
@@ -161,6 +168,7 @@ impl LumenarkApp {
             if ui.add(button.min_size(egui::vec2(0.0, 26.0))).clicked() {
                 window.page = page;
                 window.shortcuts.cancel();
+                window.collaboration.cancel();
             }
         }
     }
@@ -176,6 +184,7 @@ impl LumenarkApp {
                 next_title(ui, "XMP sidecars");
                 self.ui_sidecar_settings(ui);
             }
+            SettingsPage::Collaboration => self.ui_collaboration_page(ui),
             SettingsPage::Color => {
                 title(ui, "Colors of the screen");
                 let mut screens = vec![self.main_screen.screen().clone()];

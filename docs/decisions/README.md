@@ -73,6 +73,7 @@ change something that it covers, because it also has the reasons and what was tr
 | [036](036-explicit-os-trash-is-the-only-post-import-file-move.md) | Only the explicit, confirmed action for the trash of the system moves files after the import |
 | [027](027-hybrid-metadata-the-catalog-wins-xmp-at-the-edges.md) | The catalog always wins. XMP is only read when importing or when the user asks for it, and written when exporting or if the user wants sidecars (changed by ADR-047) |
 | [047](047-versioned-foreign-develop-mappings-are-explicit-and-catalog-safe.md) | Develop settings of other applications are only applied through a versioned, documented mapping |
+| [049](049-stable-revisioned-photo-comment-threads.md) | Comment threads use stable IDs, revisions, and tombstones; explicit XMP re-import merges deterministically and automatic writes fail closed |
 | [046](046-similar-photos-are-found-by-the-signs-of-waves.md) | Similar photos are found with a hash of waves. It only suggests photos and never decides |
 
 ## AI and automation

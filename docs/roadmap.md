@@ -47,6 +47,9 @@ DNG export copies the original RAW file. Mass export from the Library supports p
 - **Catalog:** edits are saved automatically, with virtual copies. Backups when closing or by hand, with settings, presets, looks, camera and lens profiles, ICC files, and plugins, and restoring them
 - **Metadata editing:** title, caption, creator, copyright, location, and capture time of one or many photos.
   Creator and copyright can be filled in when importing, and new photos can get a preset and keywords
+- **Photo comments:** authored discussion threads of one variant in the Library, with add, edit, and
+  confirmed delete, a local Collaboration name, catalog and versioned-XMP merging, fail-closed sidecar
+  writes, and active-comment export choices. See the [comment guide](photo-comments.md)
 - **XMP metadata:** read ratings, labels, keywords, titles, captions, creators, copyright, and
   locations of other applications from sidecars and photos, include them in exports by choice, and
   write them back for selected photos, or after every change if turned on in the settings
@@ -89,6 +92,7 @@ fallback. There is no release yet.
 | Color range masks | Select colors with an eyedropper, and ignore noise in brightness and color ranges | 🔍 Implemented, needs checking by hand ([change](../openspec/changes/archive/2026-12-23-color-range-mask/)) |
 | Catalog backups | Backups when closing and by hand, restoring, and help if the catalog is damaged | 🔍 Implemented, needs checking by hand ([change](../openspec/changes/archive/2026-12-23-catalog-backup/)) |
 | XMP metadata | Sidecars and XMP inside of photos are read when importing. Sidecars are written after changes if turned on, and saved or re-imported for selected photos on request. Exports contain all, none, or chosen metadata | 🔍 Implemented, needs checking by hand ([change](../openspec/changes/archive/2026-12-24-xmp-sidecars/)) |
+| Photo comments and Collaboration | Variant-scoped discussion threads with stable IDs, revisions, tombstones, deterministic catalog/XMP merges, fail-closed sidecar writes, active-comment exports, and a local OS-default identity excluded from profiles | 🔍 Implemented and covered by automated tests on Linux. Needs interactive hand testing on Linux, Windows, and macOS ([change](../openspec/changes/photo-comments-collaboration/)) |
 | Third-party develop import | Versioned Process-2012 global Lightroom/Camera Raw mappings with per-field reports, catalog-wins, confirmed re-import previews, and foreign-XMP preservation | 🔍 Implemented with synthetic fixtures; needs real-application and cross-platform hand testing ([change](../openspec/changes/third-party-develop-import/)) |
 | Metadata editing | Titles, captions, creators, copyright, and locations of one or many photos, filled in when importing, and found by the search | 🔍 Implemented, needs checking by hand ([change](../openspec/changes/archive/2026-12-24-metadata-editing/)) |
 | Custom metadata foundation and interchange | Catalog-scoped text definitions, variant-scoped values, stable-ID templates, validation, service APIs, cross-connection/undo delete protection, versioned XMP sidecars/exports, and MCP values | 🔍 Implemented, needs checking by hand ([change](../openspec/changes/custom-metadata-fields/)) |

@@ -21,6 +21,7 @@ use crate::develop::session::ImageSession;
 use crate::develop::starting_detail::starting_detail;
 use crate::develop::starting_lens::starting_lens;
 use crate::error::ServiceError;
+use crate::import::photo_import::FailedFile;
 use crate::import::photo_metadata::{FoundMetadata, camera_info, find_metadata, map_develop};
 
 /// A decoded photo that is not registered in the catalog yet.
@@ -84,6 +85,24 @@ impl LoadedPhoto {
             Ok(None) => &self.found.foreign_edits,
             _ => &[],
         }
+    }
+
+    /// Comment envelopes that could not be imported, if this photo is new to the catalog.
+    pub fn comment_issues(&self, catalog: &Catalog) -> &[FailedFile] {
+        match catalog.find_by_path(&self.path) {
+            Ok(None) => &self.found.comment_issues,
+            _ => &[],
+        }
+    }
+}
+
+fn warn_comment_issues(issues: &[FailedFile]) {
+    for issue in issues {
+        warn!(
+            path = %issue.path.display(),
+            reason = %issue.reason,
+            "Comments were not imported; standard metadata was kept"
+        );
     }
 }
 
@@ -264,6 +283,7 @@ pub fn open_loaded(
                         Some(lumenark_core::skipped_lightroom_global(&graph, bag).report);
                 }
                 warn_custom_metadata_issues(&loaded.found.custom_metadata_issues);
+                warn_comment_issues(&loaded.found.comment_issues);
                 let photo = NewPhoto {
                     image: image_ref,
                     subfolders: Vec::new(),

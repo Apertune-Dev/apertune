@@ -31,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     PERCEPTUAL_HASHES,
     CUSTOM_METADATA_SIDECARS,
     KEPT_PHOTOS,
+    PHOTO_COMMENTS,
 ];
 
 /// SQL statements to create the initial schema.
@@ -499,6 +500,51 @@ CREATE TABLE kept_files (
 ) WITHOUT ROWID;
 ";
 
+/// Version 22: authored, revisioned comment threads of photo variants.
+///
+/// Comments belong to one variant, like descriptions and custom values. The image ID comes from
+/// the relationship, not from the comment, so a comment keeps its stable ID when a photo gets a
+/// new catalog ID. Deletion keeps a tombstone with a newer revision, so that it can travel through
+/// sidecars. The delete trigger selects the still-existing image before marking its sidecar,
+/// which also prevents recreation if recursive triggers are enabled. SQLite's default
+/// non-recursive cascades do not fire the row trigger; tests cover that default behavior.
+const PHOTO_COMMENTS: &str = "
+CREATE TABLE photo_comments (
+    image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    author TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (image_id, id)
+);
+
+CREATE INDEX photo_comments_thread
+    ON photo_comments(image_id, created_at, id);
+
+CREATE TRIGGER photo_comments_insert_sidecar
+AFTER INSERT ON photo_comments
+BEGIN
+    INSERT INTO sidecars (image_id) VALUES (NEW.image_id)
+    ON CONFLICT (image_id) DO UPDATE SET change = change + 1;
+END;
+
+CREATE TRIGGER photo_comments_update_sidecar
+AFTER UPDATE ON photo_comments
+BEGIN
+    INSERT INTO sidecars (image_id) VALUES (NEW.image_id)
+    ON CONFLICT (image_id) DO UPDATE SET change = change + 1;
+END;
+
+CREATE TRIGGER photo_comments_delete_sidecar
+AFTER DELETE ON photo_comments
+BEGIN
+    INSERT INTO sidecars (image_id) SELECT id FROM images WHERE id = OLD.image_id
+    ON CONFLICT (image_id) DO UPDATE SET change = change + 1;
+END;
+";
+
 /// One user-defined object in the actual SQLite schema.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaObject {
@@ -778,6 +824,52 @@ mod tests {
         assert_eq!(triggers, 6);
         migrate(&conn).unwrap();
         assert_eq!(check_version(&conn).unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    #[test]
+    fn test_photo_comments_migration_from_version_21() {
+        let conn = Connection::open_in_memory().unwrap();
+        apply(&conn, &MIGRATIONS[..21], 0).unwrap();
+        conn.execute(
+            "INSERT INTO images (id, path, filename, width, height, format, file_hash,
+                 imported_at, edit_graph)
+             VALUES ('id', '/a.jpg', 'a.jpg', 3, 2, 'jpeg', 'h', 't', 'e')",
+            [],
+        )
+        .unwrap();
+
+        migrate(&conn).unwrap();
+
+        assert_eq!(check_version(&conn).unwrap(), 22);
+        // The photo survives, and the new table starts empty.
+        let path: String = conn
+            .query_row("SELECT path FROM images WHERE id = 'id'", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(path, "/a.jpg");
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM photo_comments", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        for object in [
+            "photo_comments_thread",
+            "photo_comments_insert_sidecar",
+            "photo_comments_update_sidecar",
+            "photo_comments_delete_sidecar",
+        ] {
+            let found: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name = ?1",
+                    [object],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 1, "{object}");
+        }
+        // A second migration is a no-op, rather than trying to create the table again.
+        migrate(&conn).unwrap();
+        assert_eq!(check_version(&conn).unwrap(), 22);
     }
 
     #[test]

@@ -215,6 +215,7 @@ impl LumenarkApp {
         let is_complete = report.failed.is_empty()
             && report.not_removed.is_empty()
             && report.failed_sidecars.is_empty()
+            && report.comment_issues.is_empty()
             && report.foreign_edits.is_empty()
             && report.develop.iter().all(|result| result.issues.is_empty());
         self.import.report = (!is_complete).then(|| (summary.clone(), report));
@@ -254,6 +255,8 @@ impl LumenarkApp {
                         ui_files(ui, title, &report.not_removed);
                         let title = "Imported without their XMP sidecar";
                         ui_files(ui, title, &report.failed_sidecars);
+                        let title = "Imported without comments (standard metadata was kept)";
+                        ui_files(ui, title, &report.comment_issues);
                         ui_foreign_edits(ui, &report.foreign_edits);
                         ui_develop_reports(ui, &report.develop);
                     });

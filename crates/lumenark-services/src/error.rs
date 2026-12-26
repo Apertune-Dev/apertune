@@ -219,6 +219,12 @@ pub enum ServiceError {
 
     #[error("Invalid parameter: {0}")]
     InvalidParameter(String),
+
+    #[error("Comment not found in catalog: {0}")]
+    CommentNotFound(String),
+
+    #[error("The comment changed after it was loaded: {0}. Reload the thread and try again")]
+    CommentConflict(String),
 }
 
 impl ServiceError {

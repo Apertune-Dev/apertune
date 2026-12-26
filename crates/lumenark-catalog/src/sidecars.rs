@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chrono::NaiveDateTime;
 use lumenark_core::{
     CaptureTimeDetails, CustomMetadataField, CustomMetadataImportReport, Description, EditGraph,
-    Flag, ImageId, Keyword, KeywordId,
+    Flag, ImageId, Keyword, KeywordId, PhotoComment,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -32,6 +32,9 @@ pub struct PhotoMetadata {
     /// Whether the value is an mtime/estimated value rather than a stored capture time.
     /// Defaults to false so older metadata constructors keep their known-time meaning.
     pub capture_time_is_estimated: bool,
+    /// The complete comment thread, including tombstones. It is merged by stable ID and
+    /// revision, so initial import and explicit re-import share one conflict rule.
+    pub comments: Vec<PhotoComment>,
 }
 
 impl PhotoMetadata {
@@ -45,10 +48,11 @@ impl PhotoMetadata {
             flag,
             keywords,
             edits,
+            comments,
             ..
         } = self;
         let is_unsorted = *rating == 0 && label.is_none() && *flag == Flag::None;
-        is_unsorted && keywords.is_empty() && edits.is_none()
+        is_unsorted && keywords.is_empty() && edits.is_none() && comments.is_empty()
     }
 }
 
@@ -147,8 +151,9 @@ impl Catalog {
         Ok(ids.iter().map(|id| names_of(&keywords, *id)).collect())
     }
 
-    /// Replace the metadata of a photo with that of its sidecar. Edits need an entry in the
-    /// history, so [`Self::save_history`] replaces them.
+    /// Replace the standard metadata of a photo with that of its sidecar. Comments are merged by
+    /// stable ID and revision instead of replaced. Edits need an entry in the history, so
+    /// [`Self::save_history`] replaces them.
     pub fn replace_metadata(
         &self,
         id: ImageId,
@@ -158,7 +163,8 @@ impl Catalog {
             .map(|_| ())
     }
 
-    /// Replace standard and custom metadata in one explicit re-import transaction.
+    /// Replace standard and custom metadata in one explicit re-import transaction, while merging
+    /// the complete comment projection by stable ID and revision.
     pub fn replace_metadata_with_custom(
         &self,
         id: ImageId,
@@ -232,6 +238,9 @@ impl Catalog {
                 self.link_keyword(keyword, id)?;
             }
         }
+        // Comments merge by stable ID and revision in the same transaction, so initial import
+        // and explicit re-import share one conflict rule and never replace the thread.
+        self.merge_comments_in_transaction(id, &metadata.comments)?;
         Ok(())
     }
 
@@ -385,6 +394,7 @@ mod tests {
             captured_at: chrono::DateTime::UNIX_EPOCH.naive_utc().into(),
             capture_time_details: None,
             capture_time_is_estimated: false,
+            comments: Vec::new(),
         };
         catalog.replace_metadata(id, &metadata).unwrap();
         let (image, _) = catalog.get_image(id).unwrap();

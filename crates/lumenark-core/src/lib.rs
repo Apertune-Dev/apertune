@@ -9,6 +9,7 @@ mod capture_time;
 mod codec;
 mod color_grade;
 mod color_space;
+mod comment;
 mod custom_metadata;
 mod description;
 mod develop_import;
@@ -53,6 +54,10 @@ pub use capture_time::{
 pub use codec::{CodecAvailability, CodecCapability, CodecInfo, CodecOperation, MissingCodec};
 pub use color_grade::{BlackWhite, ColorChange, ColorGrading, ColorMixer, MixerColor, ToneTint};
 pub use color_space::{ColorSpace, ExportColor, PrinterProfile, RenderingIntent};
+pub use comment::{
+    CommentId, MAX_COMMENT_AUTHOR_CHARS, MAX_COMMENT_BODY_CHARS, PhotoComment,
+    normalize_comment_author, normalize_comment_body,
+};
 pub use custom_metadata::{
     CustomFieldDefinition, CustomFieldId, CustomFieldScope, CustomFieldType,
     CustomFieldValueChange, CustomFieldValueUpdate, CustomFieldValues, CustomMetadataField,

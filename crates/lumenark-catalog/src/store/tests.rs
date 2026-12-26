@@ -177,7 +177,7 @@ fn test_capture_time_details_round_trip_and_variant() {
     assert_eq!(stored.capture_time_details, Some(details.clone()));
     let copy = catalog.create_variant(image.id).unwrap();
     assert_eq!(copy.capture_time_details, Some(details));
-    assert_eq!(catalog.schema_snapshot().unwrap().version, 21);
+    assert_eq!(catalog.schema_snapshot().unwrap().version, 22);
 }
 
 #[test]

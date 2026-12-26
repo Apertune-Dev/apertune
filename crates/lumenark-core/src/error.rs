@@ -18,4 +18,7 @@ pub enum CoreError {
 
     #[error("Invalid custom metadata: {0}")]
     InvalidCustomMetadata(String),
+
+    #[error("Invalid comment: {0}")]
+    InvalidComment(String),
 }

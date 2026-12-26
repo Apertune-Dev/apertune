@@ -30,6 +30,8 @@ pub struct DevelopReimportPreview {
     pub develop: Option<DevelopMappingOutcome>,
     /// Custom entries that were not applied exactly as their XMP entries described.
     pub custom_metadata_issues: Vec<CustomMetadataIssue>,
+    /// A comment envelope that could not be read; its entries were not partially imported.
+    pub comment_issues: Vec<FailedFile>,
     sidecar_path: PathBuf,
     sidecar_hash: String,
     current_graph: EditGraph,
@@ -79,6 +81,16 @@ pub fn preview_develop_reimport(
         }
         let custom = sidecar.custom.fields.clone();
         let custom_metadata_issues = sidecar.custom.issues.clone();
+        let comment_issues = sidecar
+            .comments
+            .issue
+            .as_ref()
+            .map(|reason| FailedFile {
+                path: sidecar_path.clone(),
+                reason: reason.clone(),
+            })
+            .into_iter()
+            .collect();
         let mut metadata = sidecar.metadata.clone();
         // Like when importing it. Failure to decode the photo does not erase
         // the description already in the catalog.
@@ -102,6 +114,7 @@ pub fn preview_develop_reimport(
             native_graph,
             develop,
             custom_metadata_issues,
+            comment_issues,
             sidecar_path,
             sidecar_hash,
             current_graph: graph,
@@ -167,6 +180,9 @@ pub fn reimport_sidecars_confirmed(
         report
             .custom_metadata_issues
             .extend(item.custom_metadata_issues.iter().cloned());
+        report
+            .comment_issues
+            .extend(item.comment_issues.iter().cloned());
         let imported =
             catalog.replace_metadata_with_custom(item.image_id, &item.metadata, &item.custom)?;
         report.custom_metadata_issues.extend(imported.issues);

@@ -124,6 +124,8 @@ impl LumenarkApp {
         let single = (images.len() == 1).then(|| first.clone());
         ui.separator();
         self.ui_descriptions(ui, &ids);
+        ui.separator();
+        self.ui_comments(ui, &ids);
 
         if let Some(first) = single {
             ui.separator();

@@ -143,6 +143,11 @@ impl LumenarkApp {
             return;
         }
         let foreign = self.catalog.as_ref().map(|c| photo.foreign_edits(c));
+        let comment_issues = self
+            .catalog
+            .as_ref()
+            .map(|catalog| photo.comment_issues(catalog).to_vec())
+            .unwrap_or_default();
         let note = match foreign {
             Some(names) if !names.is_empty() => {
                 format!(
@@ -155,16 +160,25 @@ impl LumenarkApp {
         match open_loaded(self.catalog.as_ref(), *photo, self.requested_variant) {
             Ok(session) => {
                 let info = session.image_ref();
+                let mut import_report = ImportReport {
+                    comment_issues,
+                    ..Default::default()
+                };
+                let mut summary = None;
                 if let Some(report) = session.develop_report() {
                     let applied = report.applicable && report.has_mapped_fields();
-                    let summary = report.summary(info.id, applied);
-                    self.import.show_report(
-                        format!("Develop compatibility for {}", info.filename),
-                        ImportReport {
-                            develop: vec![summary],
-                            ..Default::default()
-                        },
-                    );
+                    import_report.develop.push(report.summary(info.id, applied));
+                    summary = Some(format!("Develop compatibility for {}", info.filename));
+                }
+                if !import_report.comment_issues.is_empty() {
+                    summary = Some(if summary.is_some() {
+                        format!("Import reports for {}", info.filename)
+                    } else {
+                        format!("Comment import problems for {}", info.filename)
+                    });
+                }
+                if let Some(summary) = summary {
+                    self.import.show_report(summary, import_report);
                 }
                 self.show_status(format!(
                     "Loaded: {} ({}x{}){note}",

@@ -701,6 +701,7 @@ impl LumenarkApp {
     ) -> (Settings, Option<String>) {
         let previous = std::mem::replace(&mut self.settings, settings);
         self.settings_window.shortcuts.cancel();
+        self.settings_window.collaboration.cancel();
         self.ai_registry = self.settings.ai.registry();
         self.ai_check = AiCheck::default();
         theme::apply(ctx, &self.settings.theme);

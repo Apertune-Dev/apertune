@@ -14,8 +14,8 @@ pub const PROFILE_EXTENSION: &str = "lumprofile";
 const FORMAT: &str = "lumenark-settings-profile";
 const VERSION: u32 = 1;
 
-/// Settings that only make sense on one computer. Files do not contain them.
-const LOCAL: [&str; 2] = ["backup", "screens"];
+/// Settings that only make sense on one computer or user. Files do not contain them.
+const LOCAL: [&str; 3] = ["backup", "screens", "collaboration"];
 
 /// Where settings contain files or folders: the path, what to replace if it does not exist, and what
 /// it is for.
@@ -211,8 +211,8 @@ fn to_map(settings: &impl Serialize) -> Result<Map<String, Value>, ServiceError>
     }
 }
 
-/// Remove what belongs to one user and computer: backups, references to API keys, and the permission
-/// to send photos to others.
+/// Remove what belongs to one user and computer: backups, the collaboration name, references to
+/// API keys, and the permission to send photos to others.
 fn remove_private(settings: &mut Map<String, Value>) {
     settings.retain(|key, _| !LOCAL.contains(&key.as_str()));
     let Some(Value::Object(ai)) = settings.get_mut("ai") else {
@@ -366,6 +366,29 @@ mod tests {
             json!({"endpoint": "http://nas"})
         );
         assert!(applied.ai.get("cloud_warning_acknowledged").is_none());
+    }
+
+    #[test]
+    fn test_collaboration_identity_is_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.lumprofile");
+        // Exporting removes the collaboration identity.
+        let settings = json!({"theme": "dark", "collaboration": {"user_name": "Alice"}});
+        let saved = profile(settings);
+        assert!(saved.settings.contains_key("collaboration"));
+        saved.export(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("collaboration"));
+        assert!(!text.contains("Alice"));
+
+        // Importing removes it too, even if somebody added it to the file.
+        let content = format!(
+            r#"{{"format": "{FORMAT}", "version": {VERSION}, "name": "A", "settings": {{"theme": "light", "collaboration": {{"user_name": "Mallory"}}}}}}"#
+        );
+        std::fs::write(&file, content).unwrap();
+        let (imported, _) = SettingsProfile::import(&file, &Settings::default()).unwrap();
+        assert!(!imported.settings.contains_key("collaboration"));
+        assert_eq!(imported.settings.get("theme"), Some(&json!("light")));
     }
 
     #[test]

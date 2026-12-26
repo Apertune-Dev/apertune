@@ -22,7 +22,9 @@ use tracing::{debug, info, warn};
 
 use crate::error::ServiceError;
 use crate::import::photo_import::FailedFile;
+use crate::library::comment_projection;
 use crate::metadata::custom_metadata::custom_metadata_projection;
+use crate::metadata::xmp::comments::has_newer_or_unknown as comments_have_newer_or_unknown;
 use crate::metadata::xmp::{Sidecar, contains_description, read, update_with_custom};
 
 pub use reimport::{
@@ -101,6 +103,8 @@ pub struct ReimportReport {
     pub develop: Vec<DevelopImportSummary>,
     /// Custom entries that were not applied exactly as written.
     pub custom_metadata_issues: Vec<CustomMetadataIssue>,
+    /// Comment envelopes that could not be read. Other metadata was still re-imported.
+    pub comment_issues: Vec<FailedFile>,
     pub failed: Vec<FailedFile>,
 }
 
@@ -237,14 +241,14 @@ pub(crate) fn is_sidecar(path: &Path) -> bool {
 }
 
 /// Read the latest sidecar of a photo. `None` if it has none.
-pub(crate) fn read_for(photo: &Path) -> Result<Option<Sidecar>, FailedFile> {
+pub(crate) fn read_for(photo: &Path) -> Result<Option<(PathBuf, Sidecar)>, FailedFile> {
     let Some(path) = find(photo).into_iter().next() else {
         return Ok(None);
     };
     match read_file(&path) {
         Ok(sidecar) => {
             debug!(path = %path.display(), "Read sidecar");
-            Ok(Some(sidecar))
+            Ok(Some((path, sidecar)))
         }
         Err(e) => {
             warn!(path = %path.display(), error = %e, "Failed to read sidecar");
@@ -254,7 +258,7 @@ pub(crate) fn read_for(photo: &Path) -> Result<Option<Sidecar>, FailedFile> {
     }
 }
 
-/// Replace what the catalog knows about photos with the content of their sidecars.
+/// Replace standard metadata with sidecar content and merge comment threads by stable ID/revision.
 ///
 /// This convenience API creates and immediately confirms a preview. It is only for
 /// callers that already obtained explicit confirmation. Applications displaying
@@ -460,16 +464,18 @@ fn write_photo(
     let custom = custom_metadata_projection(catalog, pending.image)?;
     let has_custom = custom.iter().any(|field| field.value.is_some());
     let mut targets = find(path);
-    if !pending.is_known {
-        for target in &targets {
-            let sidecar = read_file(target)?;
-            if sidecar.has_unreadable_edits()
+    for target in &targets {
+        let sidecar = read_file(target)?;
+        if comments_have_newer_or_unknown(&sidecar.comments, &metadata.comments) {
+            return Err(ServiceError::UnreadSidecar(target.clone()));
+        }
+        if !pending.is_known
+            && (sidecar.has_unreadable_edits()
                 || !sidecar.custom.issues.is_empty()
                 || has_more(&sidecar.metadata, &metadata)
-                || custom_has_more(&sidecar.custom.fields, &custom)
-            {
-                return Err(ServiceError::UnreadSidecar(target.clone()));
-            }
+                || custom_has_more(&sidecar.custom.fields, &custom))
+        {
+            return Err(ServiceError::UnreadSidecar(target.clone()));
         }
     }
     if targets.is_empty() {
@@ -539,6 +545,10 @@ pub(crate) fn metadata_of(
     let keywords = catalog.map(|catalog| catalog.keyword_names(image.id));
     let mut keywords = keywords.transpose()?.unwrap_or_default();
     keywords.sort();
+    let comments = match catalog {
+        Some(catalog) => comment_projection(catalog, image.id)?,
+        None => Vec::new(),
+    };
     Ok(PhotoMetadata {
         rating: image.rating,
         label: image.label,
@@ -549,6 +559,7 @@ pub(crate) fn metadata_of(
         captured_at: image.captured_at,
         capture_time_details: image.capture_time_details.clone(),
         capture_time_is_estimated: image.captured_at.is_some() && !image.has_capture_time,
+        comments,
     })
 }
 
@@ -574,7 +585,9 @@ fn replace(path: &Path, text: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use lumenark_catalog::HistorySave;
-    use lumenark_core::{ColorLabel, CustomFieldDefinition, CustomFieldValueUpdate};
+    use lumenark_core::{
+        ColorLabel, CommentId, CustomFieldDefinition, CustomFieldValueUpdate, PhotoComment,
+    };
 
     use crate::develop::history::History;
 
@@ -635,6 +648,41 @@ mod tests {
         // Like one of another application.
         let text = update(None, &info, ImageId::new()).unwrap();
         text.replace("lumenark:Version=\"1\"", "xmp:CreatorTool=\"Other\"")
+    }
+
+    fn comment(id: CommentId, revision: u64, deleted: bool) -> PhotoComment {
+        PhotoComment {
+            id,
+            author: "Ada".into(),
+            body: format!("Comment revision {revision}"),
+            created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            revision,
+            deleted,
+        }
+    }
+
+    fn comment_sidecar(comments: &[PhotoComment]) -> String {
+        update(
+            None,
+            &PhotoMetadata {
+                comments: comments.to_vec(),
+                ..PhotoMetadata::default()
+            },
+            ImageId::new(),
+        )
+        .unwrap()
+    }
+
+    fn replace_comment_envelope(text: &str, envelope: &str) -> String {
+        let start = text.find("<lumenark:Comments>").unwrap();
+        let end = text.find("</lumenark:Comments>").unwrap() + "</lumenark:Comments>".len();
+        format!(
+            "{}<lumenark:Comments>{envelope}</lumenark:Comments>{}",
+            &text[..start],
+            &text[end..]
+        )
     }
 
     #[test]
@@ -806,6 +854,171 @@ mod tests {
         assert_eq!(save().saved, [id]);
         assert_eq!(setup.read("a.xmp").rating, 0);
         assert_eq!(setup.files(), ["a.cr3", "a.xmp"]);
+    }
+
+    #[test]
+    fn test_comment_only_sidecar_contains_the_complete_projection() {
+        let setup = Setup::new();
+        let id = setup.photo("a.cr3");
+        let original = std::fs::read(setup.path("a.cr3")).unwrap();
+        let active = comment(CommentId::new(), 1, false);
+        let deleted = comment(CommentId::new(), 2, true);
+        setup
+            .catalog
+            .merge_comments(id, &[active.clone(), deleted.clone()])
+            .unwrap();
+
+        let report = setup.write(LONG);
+        assert_eq!(report.written, 1);
+        assert_eq!(std::fs::read(setup.path("a.cr3")).unwrap(), original);
+        let sidecar = read_file(&setup.path("a.cr3.xmp")).unwrap();
+        let mut expected = vec![active, deleted];
+        expected.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        assert_eq!(sidecar.metadata.comments, expected);
+        assert!(sidecar.comments.issue.is_none());
+    }
+
+    #[test]
+    fn test_comment_write_guard_blocks_unknown_newer_and_damaged_sidecars() {
+        let setup = Setup::new();
+        let id = setup.photo("a.cr3");
+        let original = comment(CommentId::new(), 1, false);
+        setup
+            .catalog
+            .merge_comments(id, std::slice::from_ref(&original))
+            .unwrap();
+        // Establish a known sidecar, then simulate a collaborator editing it.
+        assert_eq!(setup.write(LONG).written, 1);
+        setup.catalog.allow_overwriting_sidecars(&[id]).unwrap();
+        let path = setup.path("a.cr3.xmp");
+
+        let unknown = comment(CommentId::new(), 1, false);
+        let text = comment_sidecar(&[original.clone(), unknown]);
+        std::fs::write(&path, &text).unwrap();
+        let report = save_sidecars(&setup.catalog, &[id], LONG).unwrap();
+        assert_eq!(report.unread, [(id, path.clone())]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+
+        let mut newer = original.clone();
+        newer.revision = 2;
+        newer.body = "Collaborator edit".into();
+        let text = comment_sidecar(&[newer]);
+        std::fs::write(&path, &text).unwrap();
+        let report = save_sidecars(&setup.catalog, &[id], LONG).unwrap();
+        assert_eq!(report.unread, [(id, path.clone())]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+
+        let damaged = replace_comment_envelope(&text, "not JSON");
+        std::fs::write(&path, &damaged).unwrap();
+        let report = save_sidecars(&setup.catalog, &[id], LONG).unwrap();
+        assert_eq!(report.unread, [(id, path.clone())]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), damaged);
+    }
+
+    #[test]
+    fn test_comment_write_guard_allows_identical_and_losing_entries() {
+        let setup = Setup::new();
+        let id = setup.photo("a.cr3");
+        let original = comment(CommentId::new(), 1, false);
+        let mut current = original.clone();
+        current.revision = 2;
+        current.body = "Catalog wins".into();
+        setup
+            .catalog
+            .merge_comments(id, &[current.clone()])
+            .unwrap();
+        setup.catalog.allow_overwriting_sidecars(&[id]).unwrap();
+        let path = setup.path("a.cr3.xmp");
+
+        for entries in [vec![current.clone()], vec![original]] {
+            std::fs::write(&path, comment_sidecar(&entries)).unwrap();
+            let report = save_sidecars(&setup.catalog, &[id], LONG).unwrap();
+            assert_eq!(report.saved, [id]);
+            assert!(report.unread.is_empty());
+            assert_eq!(setup.read("a.cr3.xmp").comments, [current.clone()]);
+        }
+    }
+
+    #[test]
+    fn test_comment_reimport_merges_in_both_directions() {
+        let setup = Setup::new();
+        let id = setup.photo("a.cr3");
+        let shared = CommentId::new();
+        let mut catalog_winner = comment(shared, 2, false);
+        catalog_winner.body = "Catalog revision".into();
+        let catalog_only = comment(CommentId::new(), 1, false);
+        setup
+            .catalog
+            .merge_comments(id, &[catalog_winner.clone(), catalog_only.clone()])
+            .unwrap();
+        let mut sidecar_loser = comment(shared, 1, false);
+        sidecar_loser.body = "Older sidecar revision".into();
+        let sidecar_only = comment(CommentId::new(), 1, false);
+        let path = setup.path("a.cr3.xmp");
+        std::fs::write(
+            &path,
+            comment_sidecar(&[sidecar_loser, sidecar_only.clone()]),
+        )
+        .unwrap();
+
+        let report = reimport_sidecars(&setup.catalog, &[id]).unwrap();
+        assert_eq!(report.replaced, [id]);
+        assert!(report.comment_issues.is_empty());
+        let projection = setup.catalog.comment_projection(id).unwrap();
+        assert!(projection.contains(&catalog_winner));
+        assert!(projection.contains(&catalog_only));
+        assert!(projection.contains(&sidecar_only));
+        assert_eq!(
+            setup.catalog.comment(id, shared).unwrap().unwrap().body,
+            "Catalog revision"
+        );
+
+        // A newer sidecar revision wins on a later explicit re-import, while comments
+        // unique to the catalog remain present.
+        let mut sidecar_winner = comment(shared, 3, false);
+        sidecar_winner.body = "Newer sidecar revision".into();
+        std::fs::write(&path, comment_sidecar(&[sidecar_winner.clone()])).unwrap();
+        reimport_sidecars(&setup.catalog, &[id]).unwrap();
+        let projection = setup.catalog.comment_projection(id).unwrap();
+        assert!(projection.contains(&sidecar_winner));
+        assert!(projection.contains(&catalog_only));
+        assert!(projection.contains(&sidecar_only));
+    }
+
+    #[test]
+    fn test_damaged_comment_reimport_reports_issue_and_keeps_standard_metadata() {
+        let setup = Setup::new();
+        let id = setup.photo("a.cr3");
+        let existing = comment(CommentId::new(), 1, false);
+        setup
+            .catalog
+            .merge_comments(id, std::slice::from_ref(&existing))
+            .unwrap();
+        let incoming = comment(CommentId::new(), 1, false);
+        let text = update(
+            None,
+            &PhotoMetadata {
+                rating: 4,
+                comments: vec![incoming],
+                ..PhotoMetadata::default()
+            },
+            ImageId::new(),
+        )
+        .unwrap();
+        let damaged = replace_comment_envelope(&text, "not JSON");
+        let path = setup.path("a.cr3.xmp");
+        std::fs::write(&path, damaged).unwrap();
+
+        let report = reimport_sidecars(&setup.catalog, &[id]).unwrap();
+        assert_eq!(report.replaced, [id]);
+        assert_eq!(report.comment_issues.len(), 1);
+        assert_eq!(report.comment_issues[0].path, path);
+        assert_eq!(setup.catalog.get_image(id).unwrap().0.rating, 4);
+        assert_eq!(setup.catalog.comment_projection(id).unwrap(), [existing]);
     }
 
     #[test]

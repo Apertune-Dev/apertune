@@ -68,7 +68,7 @@ This is the authoritative crate list. Update it in the change that adds a crate.
 
 | Crate | Responsibility | Status |
 |---|---|---|
-| `lumenark-core` | Domain types and edit graph. No I/O | Exists |
+| `lumenark-core` | Domain types and edit graph, including validated revisioned photo comments. No I/O | Exists |
 | `lumenark-image` | Decode photos and RAW files with built-in and system codecs (ADR-048), render on the GPU (`wgpu`) or CPU, encode | Exists |
 | `lumenark-catalog` | SQLite schema, migrations, queries | Exists |
 | `lumenark-services` | Workflows shared by all frontends (ADR-011), including imports from folders, watched folders, memory cards, and USB cameras, tethered sessions, and XMP sidecars | Exists |
@@ -97,8 +97,8 @@ directly into `src/` only what several areas use.
 | Area | Contents |
 |---|---|
 | `import` | Finding, copying, and registering new photos, import jobs, USB cameras, watched folders |
-| `library` | Organizing photos: search, undo, pairs, similar photos, missing files, trash |
-| `metadata` | Sidecars, XMP, and custom fields |
+| `library` | Organizing photos: search, undo, pairs, similar photos, missing files, trash, and comment workflows |
+| `metadata` | Sidecars, XMP, custom fields, and the versioned comment envelope with merge/write guards |
 | `develop` | Editing: session, history, layers, repairs, presets, templates |
 | `add_ons` | Looks, profiles, and plugins that users install |
 | `export` | Exporting one photo or many, presets, and the queue |
@@ -113,10 +113,10 @@ the app and the window around the modules. Each module is shown by the view of i
 | Area | Contents |
 |---|---|
 | `import` | Choosing and comparing new photos, the history of imports, watching a folder |
-| `library` | Grid, sidebar, filter, details, similar and missing photos |
+| `library` | Grid, sidebar, filter, details and comment editor, similar and missing photos |
 | `develop` | Canvas, tools, and panels for editing the open photo |
 | `export` | The Export module |
-| `settings` | Settings, the window for them, and profiles |
+| `settings` | Settings, the window for them, profiles, and the local Collaboration identity |
 | `screens` | Colors and dynamic range of screens, and the second window |
 | `pen` | Pens and keys of drawing tablets |
 
@@ -182,6 +182,12 @@ users. Both show the same data.
   in the settings). The catalog wins (ADR-027). Metadata of
   Lightroom/darktable is read from sidecars and photos when importing, but not
   their edits. Exports contain the metadata of the catalog, or a part of it.
+- **Comment threads** are variant-scoped rows in `photo_comments`, with stable IDs,
+  authors, multiline bodies, UTC creation times, revisions, and deletion tombstones
+  (ADR-049). `lumenark-services` owns add/edit/delete and deterministic merges. The
+  versioned `lumenark:Comments` XMP envelope carries the complete projection; automatic
+  writes fail closed rather than erase unknown or newer work. Export filters out
+  tombstones. The app contains only the Library editor and Collaboration settings UI.
 
 ### 4. AI provider abstraction
 

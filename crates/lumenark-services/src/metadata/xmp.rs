@@ -1,5 +1,6 @@
 //! Metadata of photos as XMP, which other applications understand (ADR-027). No access to files.
 
+pub(crate) mod comments;
 mod custom_metadata;
 mod develop;
 mod document;
@@ -31,7 +32,7 @@ const LUMENARK: &str = "https://github.com/Apertune-Dev/Lumenark/ns/1.0/";
 
 /// Everything that [`update`] always replaces. Unknown properties, including ones in the
 /// Lumenark namespace from a newer version, are deliberately not removed namespace-wide.
-const OWN: [Property; 12] = [
+const OWN: [Property; 13] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (DC, "subject"),
@@ -43,6 +44,7 @@ const OWN: [Property; 12] = [
     (LUMENARK, "AlreadyApplied"),
     (LUMENARK, "EditGraph"),
     (LUMENARK, "CaptureTimeDetails"),
+    (LUMENARK, "Comments"),
     (LUMENARK, "Removed"),
 ];
 
@@ -78,6 +80,9 @@ pub enum XmpError {
 
     #[error("Custom metadata cannot be stored: {0}")]
     CustomMetadata(String),
+
+    #[error("Comments cannot be stored: {0}")]
+    Comments(String),
 }
 
 /// The content of a sidecar.
@@ -92,6 +97,8 @@ pub struct Sidecar {
     pub variant: Option<String>,
     /// Versioned custom definitions, values, and per-field compatibility reports.
     pub(crate) custom: custom_metadata::CustomMetadata,
+    /// The complete comment projection and any envelope problem.
+    pub(crate) comments: comments::Comments,
 }
 
 /// Additional details are accepted only with the standard local value and offset they describe.
@@ -206,6 +213,8 @@ pub fn read(text: &str) -> Result<Sidecar, XmpError> {
     };
 
     let custom = custom_metadata::read(&properties);
+    let comments = comments::read(&properties);
+    let comment_entries = comments.entries.clone();
     Ok(Sidecar {
         metadata: PhotoMetadata {
             rating: stars(own_rating.filter(|_| rating < 0.0).unwrap_or(rating)),
@@ -217,11 +226,13 @@ pub fn read(text: &str) -> Result<Sidecar, XmpError> {
             captured_at,
             capture_time_details,
             capture_time_is_estimated,
+            comments: comment_entries,
         },
         variant: properties.value((LUMENARK, "VariantId")).map(String::from),
         foreign_edits,
         develop,
         custom,
+        comments,
     })
 }
 
@@ -423,6 +434,9 @@ fn update_internal(
     // Other applications can store more than the catalog does, such as translations and time
     // zones. So only replace what is different, in a description of its own.
     let known_sidecar = read(text)?;
+    if let Some(issue) = &known_sidecar.comments.issue {
+        return Err(XmpError::Comments(issue.clone()));
+    }
     let known = known_sidecar.metadata.clone();
     // A legacy catalog row may not have been enriched yet. Keep compatible details already in its
     // sidecar. A different local value keeps only the original for reset, not the old offset/zone.
@@ -492,6 +506,7 @@ fn update_internal(
         custom.is_none_or(|expected| custom_projection_matches(&written.custom.fields, expected));
     let is_same = comparable(&written.metadata) == comparable(metadata)
         && contains_description(&written.metadata, metadata)
+        && written.metadata.comments == metadata.comments
         && custom_is_same;
     if !is_same {
         return Err(XmpError::Unsupported);
@@ -576,6 +591,12 @@ fn for_export_internal(
             .clone()
             .filter(|_| parts.camera),
         capture_time_is_estimated: metadata.capture_time_is_estimated && parts.camera,
+        comments: metadata
+            .comments
+            .iter()
+            .filter(|comment| parts.comments && !comment.deleted)
+            .cloned()
+            .collect(),
     };
     let has_custom = custom.is_some_and(|fields| !fields.is_empty());
     if included == PhotoMetadata::default() && !has_custom {
@@ -585,7 +606,7 @@ fn for_export_internal(
     if included.rating == 0 {
         new.values.retain(|(name, _)| *name != "xmp:Rating");
     }
-    if included.edits.is_some() || has_custom {
+    if included.edits.is_some() || has_custom || !included.comments.is_empty() {
         new.add_namespace("lumenark", LUMENARK);
         new.values.push(("lumenark:Version", "1".into()));
         new.values.push(("lumenark:VariantId", variant.to_string()));
@@ -603,7 +624,14 @@ fn for_export_internal(
     let text = replace(EMPTY, &[], &new)?;
     if let Some(expected) = custom {
         let written = read(&text)?;
-        if !custom_projection_matches(&written.custom.fields, expected) {
+        if !custom_projection_matches(&written.custom.fields, expected)
+            || written.metadata.comments != included.comments
+        {
+            return Err(XmpError::Unsupported);
+        }
+    } else {
+        let written = read(&text)?;
+        if written.metadata.comments != included.comments {
             return Err(XmpError::Unsupported);
         }
     }
@@ -839,12 +867,28 @@ fn new_properties(metadata: &PhotoMetadata) -> Result<NewProperties, XmpError> {
         new.add_namespace("lumenark", LUMENARK);
         new.texts.push(("lumenark:CaptureTimeDetails", json));
     }
+    let comments = comments::serialize(&metadata.comments)?;
+    comments::add_properties(&mut new, comments);
     Ok(new)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumenark_core::{CommentId, PhotoComment};
+
+    fn comment(body: &str, revision: u64, deleted: bool) -> PhotoComment {
+        PhotoComment {
+            id: CommentId::new(),
+            author: "Ada".into(),
+            body: body.into(),
+            created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            revision,
+            deleted,
+        }
+    }
 
     fn write(existing: Option<&str>, metadata: &PhotoMetadata) -> Result<String, XmpError> {
         update(existing, metadata, ImageId(Default::default()))
@@ -885,6 +929,7 @@ mod tests {
                 )
             }),
             capture_time_is_estimated: false,
+            comments: Vec::new(),
         }
     }
 
@@ -1468,5 +1513,121 @@ mod tests {
         let export = for_export(&metadata, MetadataParts::ALL, ImageId(Default::default()));
         let export = export.unwrap().unwrap();
         assert!(!export.contains("Removed") && !export.contains("dc:title"));
+    }
+
+    #[test]
+    fn test_comment_threads_round_trip_and_preserve_foreign_xml() {
+        let active = comment("First line\nSecond <&> 🌅", 1, false);
+        let deleted = comment("Deleted body", 2, true);
+        let metadata = PhotoMetadata {
+            comments: vec![active.clone(), deleted.clone()],
+            ..PhotoMetadata::default()
+        };
+        let text = write(Some(LIGHTROOM_FILE), &metadata).unwrap();
+        for part in [
+            "xmp:CreatorTool=\"Lightroom\"",
+            "crs:Exposure2012=\"+0.50\"",
+            "crs:Dehaze=\"+12\"",
+            "<rdf:li crs:What=\"Correction\"/>",
+        ] {
+            assert!(text.contains(part), "missing {part}");
+        }
+        let found = read(&text).unwrap();
+        assert_eq!(found.metadata.comments, metadata.comments);
+        assert!(found.comments.issue.is_none());
+
+        let mut edited = active.clone();
+        edited.body = "Edited ✓".into();
+        edited.revision = 2;
+        let metadata = PhotoMetadata {
+            comments: vec![edited, deleted],
+            ..PhotoMetadata::default()
+        };
+        let text = write(Some(&text), &metadata).unwrap();
+        assert_eq!(read(&text).unwrap().metadata.comments, metadata.comments);
+    }
+
+    fn replace_envelope(text: &str, envelope: &str) -> String {
+        let start = text.find("<lumenark:Comments>").unwrap();
+        let end = text.find("</lumenark:Comments>").unwrap() + "</lumenark:Comments>".len();
+        format!(
+            "{}<lumenark:Comments>{envelope}</lumenark:Comments>{}",
+            &text[..start],
+            &text[end..]
+        )
+    }
+
+    #[test]
+    fn test_damaged_and_newer_comment_envelopes_fail_closed() {
+        let metadata = PhotoMetadata {
+            comments: vec![comment("Body", 1, false)],
+            ..PhotoMetadata::default()
+        };
+        let text = write(None, &metadata).unwrap();
+        for envelope in [
+            "not JSON".to_string(),
+            r#"{"version":2,"comments":[]}"#.to_string(),
+            r#"{"version":1,"comments":[],"unknown":true}"#.to_string(),
+        ] {
+            let damaged = replace_envelope(&text, &envelope);
+            let found = read(&damaged).unwrap();
+            assert!(found.comments.issue.is_some());
+            assert!(found.metadata.comments.is_empty());
+            assert!(write(Some(&damaged), &metadata).is_err());
+            assert_eq!(damaged, replace_envelope(&text, &envelope));
+        }
+
+        let entry = serde_json::to_string(&metadata.comments[0]).unwrap();
+        let duplicate = format!("{{\"version\":1,\"comments\":[{entry},{entry}]}}");
+        let damaged = replace_envelope(&text, &duplicate);
+        assert!(read(&damaged).unwrap().comments.issue.is_some());
+        assert!(write(Some(&damaged), &metadata).is_err());
+
+        let duplicated_property = text.replacen(
+            "</lumenark:Comments>",
+            "</lumenark:Comments><lumenark:Comments>{\"version\":1,\"comments\":[]}</lumenark:Comments>",
+            1,
+        );
+        assert!(read(&duplicated_property).unwrap().comments.issue.is_some());
+        assert!(write(Some(&duplicated_property), &metadata).is_err());
+    }
+
+    #[test]
+    fn test_comment_export_parts_are_active_only_and_can_stand_alone() {
+        let active = comment("Visible comment", 1, false);
+        let deleted = comment("Tombstone body", 4, true);
+        let metadata = PhotoMetadata {
+            comments: vec![active.clone(), deleted],
+            ..PhotoMetadata::default()
+        };
+        let id = ImageId::default();
+        assert_eq!(
+            for_export(&metadata, MetadataParts::NONE, id).unwrap(),
+            None
+        );
+        let custom_off = MetadataParts {
+            comments: false,
+            ..MetadataParts::ALL
+        };
+        assert_eq!(for_export(&metadata, custom_off, id).unwrap(), None);
+
+        for parts in [
+            MetadataParts::ALL,
+            MetadataParts {
+                comments: true,
+                ..MetadataParts::NONE
+            },
+        ] {
+            let text = for_export(&metadata, parts, id).unwrap().unwrap();
+            assert!(!text.contains("Tombstone body"));
+            let found = read(&text).unwrap();
+            assert_eq!(found.metadata.comments, std::slice::from_ref(&active));
+            assert!(found.comments.issue.is_none());
+            if parts == MetadataParts::ALL {
+                assert!(!text.contains("xmp:Rating"));
+            } else {
+                assert!(text.contains("lumenark:VariantId"));
+            }
+        }
     }
 }

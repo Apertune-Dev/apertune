@@ -355,6 +355,9 @@ pub struct ImportFileResult {
     /// Foreign develop compatibility results for this file.
     #[serde(default)]
     pub develop: Vec<DevelopImportSummary>,
+    /// Comment envelopes that could not be imported; standard metadata was still imported.
+    #[serde(default)]
+    pub comment_issues: Vec<StoredProblem>,
     /// Files that are still at the source, although they should have been deleted.
     #[serde(default)]
     pub not_removed: Vec<StoredProblem>,
@@ -739,6 +742,9 @@ fn add_result(report: &mut ImportReport, source: &Path, result: &ImportFileResul
         *report.foreign_edits.entry(name.clone()).or_default() += 1;
     }
     report.develop.extend(result.develop.iter().cloned());
+    report
+        .comment_issues
+        .extend(problems(&result.comment_issues));
 }
 
 #[cfg(test)]
