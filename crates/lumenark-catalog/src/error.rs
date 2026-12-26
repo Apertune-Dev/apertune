@@ -69,6 +69,9 @@ pub enum CatalogError {
 
     #[error("Invalid custom metadata: {0}")]
     InvalidCustomMetadata(String),
+
+    #[error("Invalid comment: {0}")]
+    InvalidComment(String),
 }
 
 impl CatalogError {

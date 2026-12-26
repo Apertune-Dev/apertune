@@ -307,6 +307,10 @@ fn develop_reports_survive_persistent_result_roundtrip() {
         failed_sidecars: Vec::new(),
         foreign_edits: vec!["Lightroom or Camera Raw".into()],
         develop: vec![summary.clone()],
+        comment_issues: vec![StoredProblem {
+            path: StoredPath::from(Path::new("card/a.png.xmp")),
+            reason: "damaged comment envelope".into(),
+        }],
         not_removed: Vec::new(),
     };
     let json = serde_json::to_string(&result).unwrap();
@@ -314,10 +318,14 @@ fn develop_reports_survive_persistent_result_roundtrip() {
     let mut report = ImportReport::default();
     add_result(&mut report, Path::new("card/a.png"), &restored);
     assert_eq!(report.develop, [summary]);
+    assert_eq!(report.comment_issues.len(), 1);
+    assert_eq!(report.comment_issues[0].reason, "damaged comment envelope");
 
-    // Jobs written before this field existed still load with an empty report.
+    // Jobs written before these fields existed still load with an empty report.
     let mut value = serde_json::to_value(&result).unwrap();
     value.as_object_mut().unwrap().remove("develop");
+    value.as_object_mut().unwrap().remove("comment_issues");
     let older: ImportFileResult = serde_json::from_value(value).unwrap();
     assert!(older.develop.is_empty());
+    assert!(older.comment_issues.is_empty());
 }

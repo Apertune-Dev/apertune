@@ -376,10 +376,15 @@ impl ImportJob {
         }
         reached(Reached::Committed);
         report.combined += 1;
+        report
+            .comment_issues
+            .extend(found.comment_issues.iter().cloned());
         report.failed_sidecars.extend(found.failed.take());
         for name in &found.foreign_edits {
             *report.foreign_edits.entry(name.to_string()).or_default() += 1;
         }
+        // Catalog-wins covers comments too when the RAW existed. The explicit Library combine
+        // workflow is the path that merges both threads into an existing variant.
         if raw.is_new {
             self.fill_from_companion(photo.id, &found)?;
         }
@@ -616,6 +621,9 @@ impl ImportJob {
         }
         let info = photo_info(source)?;
         let mut found = find_metadata(source, &info);
+        report
+            .comment_issues
+            .extend(found.comment_issues.iter().cloned());
         let (file_time, file_is_known, file_details) = capture_time_with_details(
             source,
             found.metadata.captured_at,
@@ -710,6 +718,9 @@ impl ImportJob {
         report
             .custom_metadata_issues
             .extend(found.custom_metadata_issues.iter().cloned());
+        report
+            .comment_issues
+            .extend(found.comment_issues.iter().cloned());
         let mut subfolders: Vec<_> = self.options.new_folder.iter().cloned().collect();
         if self.options.recreate_folders {
             subfolders.extend(folders);

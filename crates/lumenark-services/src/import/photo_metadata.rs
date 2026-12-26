@@ -36,6 +36,8 @@ pub(crate) struct FoundMetadata {
     pub custom_metadata: Vec<CustomMetadataField>,
     /// Custom entries that were not applied exactly as written.
     pub custom_metadata_issues: Vec<CustomMetadataIssue>,
+    /// Comment envelopes that could not be read. Standard metadata is still imported.
+    pub comment_issues: Vec<FailedFile>,
     /// A sidecar that could not be read.
     pub failed: Option<FailedFile>,
 }
@@ -68,8 +70,11 @@ pub(crate) fn map_develop(
 pub(crate) fn find_metadata(path: &Path, info: &PhotoInfo) -> FoundMetadata {
     let mut found = FoundMetadata::default();
     match sidecar::read_for(path) {
-        Ok(Some(sidecar)) => {
+        Ok(Some((sidecar_path, sidecar))) => {
             found.has_sidecar = true;
+            if let Some(issue) = comment_issue(&sidecar_path, &sidecar) {
+                found.comment_issues.push(issue);
+            }
             found.metadata = sidecar.metadata;
             found.foreign_edits = sidecar.foreign_edits;
             found.develop = sidecar.develop;
@@ -81,6 +86,9 @@ pub(crate) fn find_metadata(path: &Path, info: &PhotoInfo) -> FoundMetadata {
     }
     let embedded = read_embedded(path, info);
     if !found.has_sidecar {
+        if let Some(issue) = comment_issue(path, &embedded) {
+            found.comment_issues.push(issue);
+        }
         found.foreign_edits = embedded.foreign_edits;
         found.metadata = embedded.metadata;
         found.develop = embedded.develop;
@@ -101,6 +109,13 @@ pub(crate) fn find_metadata(path: &Path, info: &PhotoInfo) -> FoundMetadata {
 pub(crate) fn fill_from_photo(metadata: &mut PhotoMetadata, path: &Path, info: &PhotoInfo) {
     fill(metadata, read_embedded(path, info).metadata);
     fill(metadata, exif_metadata(info));
+}
+
+fn comment_issue(path: &Path, sidecar: &Sidecar) -> Option<FailedFile> {
+    sidecar.comments.issue.as_ref().map(|reason| FailedFile {
+        path: path.to_path_buf(),
+        reason: reason.clone(),
+    })
 }
 
 fn read_embedded(path: &Path, info: &PhotoInfo) -> Sidecar {

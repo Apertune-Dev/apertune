@@ -1,8 +1,8 @@
 //! Settings and panel layout that are kept until the next start.
 //!
-//! [`window`] shows them on pages, such as [`shortcut_settings`], [`theme_settings`], and
-//! [`ai_settings`]. Pens and screens have their pages in [`crate::pen`] and [`crate::screens`].
-//! [`profiles`] switches between named sets of settings.
+//! [`window`] shows them on pages, such as [`shortcut_settings`], [`theme_settings`],
+//! [`ai_settings`], and [`collaboration`]. Pens and screens have their pages in [`crate::pen`]
+//! and [`crate::screens`]. [`profiles`] switches between named sets of settings.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -33,10 +33,12 @@ use crate::screens::hdr::HdrSettings;
 use crate::screens::second_screen::SecondScreen;
 use crate::screens::settings::ScreenColors;
 use crate::settings::ai_settings::AiSettings;
+use crate::settings::collaboration::CollaborationSettings;
 use crate::tether::TetherSettings;
 
 pub mod ai_settings;
 pub mod codecs;
+pub mod collaboration;
 pub mod profiles;
 pub mod shortcut_settings;
 pub mod theme_settings;
@@ -96,6 +98,10 @@ pub struct Settings {
     pub second_screen: SecondScreen,
     /// The same.
     pub tablet_keys: TabletKeys,
+    /// The display name for new comments. It belongs to this user, so it is not a part of
+    /// settings profiles.
+    #[serde(deserialize_with = "collaboration_or_default")]
+    pub collaboration: CollaborationSettings,
     pub watch: WatchSettings,
     pub tether: TetherSettings,
     pub backup: BackupSettings,
@@ -207,6 +213,7 @@ impl Default for Settings {
             second_window: SecondWindowSettings::default(),
             second_screen: SecondScreen::default(),
             tablet_keys: TabletKeys::default(),
+            collaboration: CollaborationSettings::default(),
             watch: WatchSettings::default(),
             tether: TetherSettings::default(),
             backup: BackupSettings::default(),
@@ -418,6 +425,14 @@ fn quality<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
     Ok(u8::deserialize(deserializer)?.clamp(1, 100))
 }
 
+/// A damaged collaboration section must not damage the other settings.
+fn collaboration_or_default<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<CollaborationSettings, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// Versions of the app can have different tabs.
 fn tab_or_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DevelopTab, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
@@ -507,6 +522,8 @@ mod tests {
 
     use lumenark_core::ColorSpace;
 
+    use crate::settings::collaboration::os_default_name;
+
     use super::*;
 
     #[test]
@@ -558,6 +575,7 @@ mod tests {
             .map(|(id, colors)| (id.to_string(), colors))
             .into();
         settings.dock = DockState::new(vec![Tab::Layers, Tab::Tools]);
+        settings.collaboration.user_name = "Alice".into();
         settings.watermark = WatermarkSettings {
             enabled: true,
             config: WatermarkConfig {
@@ -583,6 +601,7 @@ mod tests {
         );
         assert_eq!(restored.export_sharpen_amount, 45.0);
         assert_eq!(restored.screens, settings.screens);
+        assert_eq!(restored.collaboration.user_name, "Alice");
         assert_eq!(restored.watermark, settings.watermark);
         let tabs: Vec<_> = restored.dock.iter_all_tabs().map(|(_, tab)| *tab).collect();
         assert_eq!(tabs, [Tab::Layers, Tab::Tools]);
@@ -657,6 +676,39 @@ mod tests {
                 amount: 30.0,
             })
         );
+    }
+
+    #[test]
+    fn test_collaboration_name() {
+        let load = |content: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings.json");
+            std::fs::write(&path, content).unwrap();
+            SettingsFile::load(path).1
+        };
+        // A missing collaboration name is the OS default and does not affect other settings.
+        let settings = load(r#"{"export_quality": 40}"#);
+        assert_eq!(settings.export_quality, 40);
+        assert_eq!(settings.collaboration.user_name, os_default_name());
+        // An invalid stored name falls back safely and does not damage other settings.
+        let settings = load(r#"{"export_quality": 40, "collaboration": {"user_name": ""}}"#);
+        assert_eq!(settings.export_quality, 40);
+        assert_eq!(settings.collaboration.user_name, os_default_name());
+        let overlong = format!(
+            r#"{{"collaboration": {{"user_name": "{}"}}}}"#,
+            "a".repeat(129)
+        );
+        assert_eq!(load(&overlong).collaboration.user_name, os_default_name());
+        // Control characters in a stored name are rejected (\u0007 is a JSON escape).
+        let control = r#"{"collaboration": {"user_name": "A\u0007B"}}"#;
+        assert_eq!(load(control).collaboration.user_name, os_default_name());
+        // A collaboration section of the wrong kind does not damage other settings either.
+        let settings = load(r#"{"export_quality": 40, "collaboration": 42}"#);
+        assert_eq!(settings.export_quality, 40);
+        assert_eq!(settings.collaboration.user_name, os_default_name());
+        // A valid stored name is kept, trimmed.
+        let settings = load(r#"{"collaboration": {"user_name": "  Alice  "}}"#);
+        assert_eq!(settings.collaboration.user_name, "Alice");
     }
 
     #[test]

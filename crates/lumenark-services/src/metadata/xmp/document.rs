@@ -45,6 +45,29 @@ impl<'a> Properties<'a> {
         Some(self.element(property)?.text().unwrap_or_default())
     }
 
+    /// Every value of a property, across attributes, elements, and descriptions. Used where
+    /// accepting only the first of duplicates could discard data.
+    pub fn raw_values(&self, property: Property) -> Vec<&'a str> {
+        let mut values = Vec::new();
+        for description in &self.descriptions {
+            values.extend(
+                description
+                    .attributes()
+                    .filter(|attribute| {
+                        attribute.namespace() == Some(property.0) && attribute.name() == property.1
+                    })
+                    .map(|attribute| attribute.value()),
+            );
+            values.extend(
+                description
+                    .children()
+                    .filter(|node| node.has_tag_name(property))
+                    .map(|node| node.text().unwrap_or_default()),
+            );
+        }
+        values
+    }
+
     /// A single value. XMP allows attributes and elements for them.
     pub fn value(&self, property: Property) -> Option<&'a str> {
         self.raw_value(property)

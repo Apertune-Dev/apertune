@@ -83,12 +83,13 @@ pub struct Changed {
 }
 
 /// The tables with rows of photos, except for `images` itself. All have an `image_id`.
-const PHOTO_TABLES: [&str; 5] = [
+const PHOTO_TABLES: [&str; 6] = [
     "history_entries",
     "folder_images",
     "keyword_images",
     "sidecars",
     "custom_field_values",
+    "photo_comments",
 ];
 
 /// Copies of all tables that contain something about photos, without rows.
@@ -102,6 +103,8 @@ CREATE TEMP TABLE IF NOT EXISTS removed_keyword_images AS
 CREATE TEMP TABLE IF NOT EXISTS removed_sidecars AS SELECT * FROM main.sidecars WHERE 0;
 CREATE TEMP TABLE IF NOT EXISTS removed_custom_field_values AS
     SELECT * FROM main.custom_field_values WHERE 0;
+CREATE TEMP TABLE IF NOT EXISTS removed_photo_comments AS
+    SELECT * FROM main.photo_comments WHERE 0;
 CREATE TEMP TABLE IF NOT EXISTS removed_companions AS SELECT * FROM main.companions WHERE 0;
 CREATE INDEX IF NOT EXISTS temp.idx_removed_images ON removed_images(id);
 CREATE INDEX IF NOT EXISTS temp.idx_removed_history ON removed_history_entries(image_id);
@@ -110,6 +113,7 @@ CREATE INDEX IF NOT EXISTS temp.idx_removed_keywords ON removed_keyword_images(i
 CREATE INDEX IF NOT EXISTS temp.idx_removed_sidecars ON removed_sidecars(image_id);
 CREATE INDEX IF NOT EXISTS temp.idx_removed_custom_values
     ON removed_custom_field_values(image_id);
+CREATE INDEX IF NOT EXISTS temp.idx_removed_photo_comments ON removed_photo_comments(image_id);
 CREATE INDEX IF NOT EXISTS temp.idx_removed_companions ON removed_companions(photo_path);
 ";
 
@@ -391,6 +395,9 @@ impl Catalog {
         self.execute_cached(sql, &key)?;
         let sql = "INSERT INTO main.custom_field_values
                    SELECT * FROM temp.removed_custom_field_values WHERE image_id = ?1";
+        self.execute_cached(sql, &key)?;
+        let sql = "INSERT INTO main.photo_comments
+                   SELECT * FROM temp.removed_photo_comments WHERE image_id = ?1";
         self.execute_cached(sql, &key)?;
         for tree in [&FOLDERS, &KEYWORDS] {
             let (nodes, links, column) = (tree.nodes, tree.links, tree.node_column);

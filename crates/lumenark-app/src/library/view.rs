@@ -14,6 +14,7 @@ use lumenark_services::{Library, ServiceError, TrashFailure};
 use crate::app::LumenarkApp;
 use crate::develop::focus_mode::show_panel;
 use crate::library::capture_time_dialog::TimeDialog;
+use crate::library::comments::CommentEditor;
 use crate::library::description_editor::DescriptionEditor;
 use crate::library::details::KeywordEditor;
 use crate::library::pairs::PairQuestion;
@@ -97,6 +98,8 @@ pub(crate) struct LibraryView {
     /// Number of missing photos in the current place that match the filter.
     pub(crate) missing_count: usize,
     pub(crate) descriptions: DescriptionEditor,
+    /// The comment thread of one selected photo.
+    pub(crate) comments: CommentEditor,
     /// The smart folder whose rule is shown in the filter bar.
     pub edited_rule: Option<FolderId>,
     /// The project whose settings dialog is open.
@@ -282,6 +285,7 @@ impl LibraryView {
             shows_only_missing: false,
             missing_count: 0,
             descriptions: DescriptionEditor::default(),
+            comments: CommentEditor::default(),
             edited_rule: None,
             project_settings_dialog: None,
             keyword_editor: KeywordEditor::default(),
@@ -317,6 +321,7 @@ impl LibraryView {
         self.keywords = Rc::new(NodeTree::of_keywords(&self.library));
         self.keyword_editor.invalidate();
         self.descriptions.invalidate();
+        self.comments.invalidate();
         let edited = self.edited_rule.map(Place::Folder);
         if edited.is_some_and(|place| self.library.rule_of(place).is_none()) {
             self.edited_rule = None;

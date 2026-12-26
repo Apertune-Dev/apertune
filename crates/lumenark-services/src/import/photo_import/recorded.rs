@@ -261,6 +261,7 @@ impl ImportJob {
             failed_sidecars: into_problems(&mut report.failed_sidecars),
             foreign_edits: report.foreign_edits.keys().cloned().collect(),
             develop: std::mem::take(&mut report.develop),
+            comment_issues: into_problems(&mut report.comment_issues),
             not_removed: Vec::new(),
         };
         Ok(Imported {
@@ -317,6 +318,9 @@ impl ImportJob {
             ImportOutcome::Combined if origin.raw.is_some_and(|raw| raw.is_new) => {
                 let file = if source.exists() { source } else { &target };
                 let found = find_metadata(file, &photo_info(file)?);
+                report
+                    .comment_issues
+                    .extend(found.comment_issues.iter().cloned());
                 self.fill_from_companion(id, &found)?;
             }
             _ => {}

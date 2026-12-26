@@ -80,6 +80,7 @@ project decisions are made.
 | [`docs/vision.md`](docs/vision.md) | Project vision, principles, success criteria |
 | [`docs/feature-comparison.md`](docs/feature-comparison.md) | Feature analysis of Capture One, Lightroom, darktable, RawTherapee |
 | [`docs/architecture.md`](docs/architecture.md) | Technical architecture and crate layout |
+| [`docs/photo-comments.md`](docs/photo-comments.md) | Photo discussion threads, Collaboration identity, XMP merging, and export behavior |
 | [`docs/decisions/`](docs/decisions/README.md) | **ADRs** — binding architectural decisions, with an index |
 | [`docs/ui-framework-decision.md`](docs/ui-framework-decision.md) | UI framework evaluation (egui confirmed) |
 | [`docs/dependencies.md`](docs/dependencies.md) | Open-source libraries and license analysis |

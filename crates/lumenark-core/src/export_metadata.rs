@@ -13,6 +13,10 @@ pub struct MetadataParts {
     /// Camera, lens, exposure, and capture time.
     pub camera: bool,
     pub description: bool,
+    /// Authored discussion comments, without deletion tombstones.
+    /// Older custom selections did not have this opt-in and keep it excluded.
+    #[serde(default)]
+    pub comments: bool,
     /// Copyright and creator.
     pub copyright: bool,
     pub keywords: bool,
@@ -28,6 +32,7 @@ impl MetadataParts {
     pub const ALL: Self = Self {
         camera: true,
         description: true,
+        comments: true,
         copyright: true,
         keywords: true,
         rating: true,
@@ -37,6 +42,7 @@ impl MetadataParts {
     pub const NONE: Self = Self {
         camera: false,
         description: false,
+        comments: false,
         copyright: false,
         keywords: false,
         rating: false,
@@ -165,5 +171,24 @@ mod tests {
             ..custom
         };
         assert!(excluded.custom_field_ids(available).is_empty());
+    }
+
+    #[test]
+    fn older_custom_selections_leave_comments_opt_in() {
+        let old = r#"{
+            "camera": true,
+            "description": true,
+            "copyright": true,
+            "keywords": true,
+            "rating": true,
+            "location": true,
+            "edits": false
+        }"#;
+        let parts: MetadataParts = serde_json::from_str(old).unwrap();
+        assert!(!parts.comments);
+        assert!(parts.camera && parts.description && parts.keywords);
+        let encoded = serde_json::to_string(&MetadataParts::ALL).unwrap();
+        let restored: MetadataParts = serde_json::from_str(&encoded).unwrap();
+        assert!(restored.comments);
     }
 }

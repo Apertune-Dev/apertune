@@ -172,7 +172,7 @@ fn has_conflict(raw: &PhotoMetadata, jpeg: &PhotoMetadata) -> bool {
         || texts.into_iter().any(differs)
 }
 
-/// Add what `metadata` does not have, except for edits.
+/// Add missing standard metadata, except for edits, and carry both comment projections.
 pub(crate) fn fill_missing(metadata: &mut PhotoMetadata, other: &PhotoMetadata) {
     if metadata.rating == 0 {
         metadata.rating = other.rating;
@@ -192,6 +192,9 @@ pub(crate) fn fill_missing(metadata: &mut PhotoMetadata, other: &PhotoMetadata) 
         metadata.capture_time_details = other.capture_time_details.clone();
         metadata.capture_time_is_estimated = other.capture_time_is_estimated;
     }
+    // The catalog merge in change_metadata/combine_photos resolves duplicate IDs atomically.
+    // Keeping both projections here prevents the companion's thread from being lost.
+    metadata.comments.extend(other.comments.iter().cloned());
 }
 
 /// Turn each JPEG into the companion of its RAW photo. No file is changed.
@@ -292,7 +295,7 @@ pub(crate) fn sample_raw(content: u8) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use lumenark_core::{ColorLabel, EditGraph};
+    use lumenark_core::{ColorLabel, CommentId, EditGraph, PhotoComment};
 
     use super::*;
 
@@ -442,6 +445,45 @@ mod tests {
         let report = separate_pairs(catalog, &[raw]).unwrap();
         assert_eq!((report.separated, report.failed.len()), (0, 1));
         assert!(setup.image(raw).companion.is_some());
+    }
+
+    #[test]
+    fn test_combining_preserves_both_comment_threads() {
+        let setup = Setup::new();
+        let catalog = &setup.catalog;
+        let (raw, jpeg) = (setup.photo("a.dng"), setup.photo("a.jpg"));
+        let comment = |id: CommentId, body: &str, revision: u64| PhotoComment {
+            id,
+            author: "Ada".into(),
+            body: body.into(),
+            created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            revision,
+            deleted: false,
+        };
+        let shared = CommentId::new();
+        let raw_only = comment(CommentId::new(), "RAW only", 1);
+        let jpeg_only = comment(CommentId::new(), "JPEG only", 1);
+        let raw_shared = comment(shared, "Older shared", 1);
+        let jpeg_shared = comment(shared, "Winning shared", 2);
+        catalog
+            .merge_comments(raw, &[raw_only.clone(), raw_shared])
+            .unwrap();
+        catalog
+            .merge_comments(jpeg, &[jpeg_only.clone(), jpeg_shared.clone()])
+            .unwrap();
+
+        let pairs = find_pairs(catalog, &[jpeg, raw]).unwrap().pairs;
+        combine_pairs(catalog, &pairs, PairChoice::Raw).unwrap();
+
+        assert_eq!(catalog.count().unwrap(), 1);
+        let projection = catalog.comment_projection(raw).unwrap();
+        assert_eq!(projection.len(), 3);
+        assert!(projection.contains(&raw_only));
+        assert!(projection.contains(&jpeg_only));
+        assert!(projection.contains(&jpeg_shared));
+        assert_eq!(catalog.comment(raw, shared).unwrap(), Some(jpeg_shared));
     }
 
     #[test]

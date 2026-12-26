@@ -531,6 +531,7 @@ impl LumenarkApp {
         ui.checkbox(&mut parts.camera, "Camera, exposure, and date");
         ui.checkbox(&mut parts.location, "Location (GPS)");
         ui.checkbox(&mut parts.description, "Title and caption");
+        ui.checkbox(&mut parts.comments, "Comments");
         ui.checkbox(&mut parts.copyright, "Copyright and creator");
         ui.checkbox(&mut parts.keywords, "Keywords");
         ui.checkbox(&mut parts.rating, "Rating and color label");

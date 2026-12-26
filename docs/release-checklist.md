@@ -112,12 +112,23 @@ says more, check them on Windows and macOS, with a graphics card. Remove a line 
 
 - [ ] Focus mode, especially the title bar, and the second window with screens of different scale
 - [ ] Themes, settings profiles, and backups with looks and plugins, exchanged between two systems
+- [ ] Collaboration name: OS-default fallback, valid and invalid saves, reset, and persistence after restart on Linux, macOS, and Windows
+- [ ] Switching and exporting settings profiles neither changes nor contains the local Collaboration name
 - [ ] The About dialog: version, licenses, and links
 - [ ] A backup of a large catalog
+
+**Library and photo comments**
+
+- [ ] Add, edit, cancel, and confirmed-delete a multiline Unicode comment; author and UTC time stay correct, and the thread survives restart
+- [ ] Selection changes never leak drafts or edit targets; multi-select and video explanations are shown; comment operations are not presented as Library undo
+- [ ] A virtual copy starts with the same IDs and revisions, then changes independently; removal and undo restore active comments and tombstones
+- [ ] With two catalogs sharing a sidecar, unknown and newer comments block automatic writing without changing the file; explicit re-import merges both sides and a deletion tombstone travels
+- [ ] A malformed or newer comment envelope is reported while standard metadata still imports; no partial comment thread appears
 
 **Export**
 
 - [ ] Every built-in preset, for one photo and for several
+- [ ] Comments follow All, None, and Custom; tombstones stay out, comments-only XMP re-imports stable IDs, and DNG copies stay byte-identical
 - [ ] ICC profiles of a real print lab, for RGB and CMYK, compared with the soft proof
 - [ ] The export queue after closing and starting the app again
 

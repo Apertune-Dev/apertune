@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use image::{Rgba, RgbaImage};
 use lumenark_catalog::Catalog;
 use lumenark_core::{
-    Adjustments, CameraProfile, ColorSpace, CustomFieldDefinition, CustomFieldValueUpdate,
-    CustomMetadataSelection, DescriptionTemplate, EditGraph, ExportMetadata, Layer, LensProfile,
-    Mask, MaskCombine, MaskComponent, MaskShape, MetadataChoice, MetadataParts, MixerColor,
-    OutputSharpening, ResizeTarget, SharpenPreset,
+    Adjustments, CameraProfile, ColorSpace, CommentId, CustomFieldDefinition,
+    CustomFieldValueUpdate, CustomMetadataSelection, DescriptionTemplate, EditGraph,
+    ExportMetadata, Layer, LensProfile, Mask, MaskCombine, MaskComponent, MaskShape,
+    MetadataChoice, MetadataParts, MixerColor, OutputSharpening, PhotoComment, ResizeTarget,
+    SharpenPreset,
 };
 use lumenark_image::ImageError;
 use lumenark_services::{
@@ -19,8 +20,8 @@ use lumenark_services::{
     ImportJob, ImportOptions, ImportProgress, ImportSource, LensProfileLibrary, Library,
     LookLibrary, OutputColor, OverwritePolicy, ProfileCheck, Renderer, RepairCopyJob,
     RepairSettings, ServiceError, SidecarNaming, add_found_repairs, add_layer, add_repair,
-    clear_repairs, export_image, export_image_with_policy, finish_repair_copy, move_repair_source,
-    open_image, reimport_sidecars, remove_repair, write_sidecars,
+    clear_repairs, export_image, export_image_with_policy, finish_repair_copy, load_photo,
+    move_repair_source, open_image, open_loaded, reimport_sidecars, remove_repair, write_sidecars,
 };
 
 const OPTIONS: EncodeOptions = EncodeOptions {
@@ -1116,6 +1117,118 @@ fn metadata_travels_with_exports_and_is_imported_again() {
 }
 
 #[test]
+fn direct_open_reports_damaged_comments_only_for_a_new_catalog_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = write_png(dir.path(), "direct.png");
+    let original = std::fs::read(&source).unwrap();
+    std::fs::write(
+        dir.path().join("direct.png.xmp"),
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+   xmlns:lumenark="https://github.com/Apertune-Dev/Lumenark/ns/1.0/" xmp:Rating="4">
+   <lumenark:Comments>not JSON</lumenark:Comments>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>"#,
+    )
+    .unwrap();
+    let catalog = Catalog::in_memory().unwrap();
+    let loaded = load_photo(&Renderer::cpu(), &source).unwrap();
+    assert_eq!(loaded.comment_issues(&catalog).len(), 1);
+    let session = open_loaded(Some(&catalog), loaded, None).unwrap();
+    let id = session.image_ref().id;
+    assert_eq!(session.image_ref().rating, 4);
+    assert!(catalog.comments(id).unwrap().is_empty());
+
+    // Existing paths keep catalog-wins behavior and do not report the sidecar as a new import.
+    let loaded = load_photo(&Renderer::cpu(), &source).unwrap();
+    assert!(loaded.comment_issues(&catalog).is_empty());
+    assert_eq!(std::fs::read(&source).unwrap(), original);
+}
+
+#[test]
+fn active_comments_travel_with_exports_and_keep_their_stable_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = write_png(dir.path(), "comments.png");
+    let original = std::fs::read(&source).unwrap();
+    let catalog = Catalog::in_memory().unwrap();
+    let session = open_image(Some(&catalog), &Renderer::cpu(), &source).unwrap();
+    let id = session.image_ref().id;
+    let comment = |body: &str, revision: u64, deleted: bool| PhotoComment {
+        id: CommentId::new(),
+        author: "Ada".into(),
+        body: body.into(),
+        created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+            .unwrap()
+            .with_timezone(&chrono::Utc),
+        revision,
+        deleted,
+    };
+    let active = comment("Visible 🌅\nSecond line", 3, false);
+    let deleted = comment("Deleted tombstone", 4, true);
+    catalog
+        .merge_comments(id, &[active.clone(), deleted])
+        .unwrap();
+
+    let export = |name: &str, metadata: ExportMetadata| {
+        let path = dir.path().join(name);
+        ExportJob::new(
+            Some(&catalog),
+            &session,
+            &path,
+            OPTIONS,
+            OverwritePolicy::Error,
+        )
+        .unwrap()
+        .with_metadata(metadata)
+        .run(&Renderer::cpu())
+        .unwrap();
+        path
+    };
+    let all = export("comments-all.jpg", ExportMetadata::default());
+    let custom = export(
+        "comments-custom.jpg",
+        ExportMetadata {
+            choice: MetadataChoice::Custom,
+            custom: MetadataParts {
+                comments: true,
+                ..MetadataParts::NONE
+            },
+            ..ExportMetadata::default()
+        },
+    );
+    let none = export(
+        "comments-none.jpg",
+        ExportMetadata {
+            choice: MetadataChoice::None,
+            ..ExportMetadata::default()
+        },
+    );
+
+    for path in [all, custom] {
+        let xmp = lumenark_image::photo_info(&path).unwrap().xmp.unwrap();
+        assert!(xmp.contains("Visible"));
+        assert!(!xmp.contains("Deleted tombstone"));
+        let imported = Catalog::in_memory().unwrap();
+        let session = open_image(Some(&imported), &Renderer::cpu(), &path).unwrap();
+        assert_eq!(
+            imported.comments(session.image_ref().id).unwrap(),
+            std::slice::from_ref(&active)
+        );
+    }
+    let imported = Catalog::in_memory().unwrap();
+    let session = open_image(Some(&imported), &Renderer::cpu(), &none).unwrap();
+    assert!(
+        imported
+            .comments(session.image_ref().id)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(std::fs::read(&source).unwrap(), original);
+}
+
+#[test]
 fn dng_copy_keeps_original_bytes_regardless_of_custom_metadata_selection() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source.dng");
@@ -1123,6 +1236,19 @@ fn dng_copy_keeps_original_bytes_regardless_of_custom_metadata_selection() {
     let original = std::fs::read(&source).unwrap();
     let catalog = Catalog::in_memory().unwrap();
     let session = open_image(Some(&catalog), &Renderer::cpu(), &source).unwrap();
+    let comment = PhotoComment {
+        id: CommentId::new(),
+        author: "Ada".into(),
+        body: "Catalog only comment".into(),
+        created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+            .unwrap()
+            .with_timezone(&chrono::Utc),
+        revision: 1,
+        deleted: false,
+    };
+    catalog
+        .merge_comments(session.image_ref().id, &[comment])
+        .unwrap();
     let definition = catalog
         .create_custom_field(&CustomFieldDefinition::new("Private", "com.example"))
         .unwrap();
@@ -1135,7 +1261,11 @@ fn dng_copy_keeps_original_bytes_regardless_of_custom_metadata_selection() {
         .unwrap();
     let destination = dir.path().join("copy.dng");
     let metadata = ExportMetadata {
-        choice: MetadataChoice::None,
+        choice: MetadataChoice::Custom,
+        custom: MetadataParts {
+            comments: true,
+            ..MetadataParts::NONE
+        },
         ..ExportMetadata::default()
     };
     ExportJob::new(

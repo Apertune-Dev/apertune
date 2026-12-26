@@ -118,6 +118,7 @@ safe Rust wrappers but are flagged below.
 | Logging | `tracing` + `tracing-subscriber` | MIT | Structured, async-aware logging |
 | Error handling (lib) | `thiserror` | MIT OR Apache-2.0 | Typed errors in libraries |
 | Directories | `directories` | MIT OR Apache-2.0 | Platform-correct config/cache paths |
+| OS account display name | `whoami` 2.1.3 | Apache-2.0 OR BSL-1.0 OR MIT | std-only default for the local Collaboration name, trying username then real name. Source: https://github.com/ardaku/whoami. Permissive software redistribution terms; no restriction on commercial use of user output |
 | UUID | `uuid` | MIT OR Apache-2.0 | Image IDs, job IDs |
 | Date/time | `chrono` | MIT OR Apache-2.0 | EXIF dates, catalog timestamps |
 | Same file under another path | `same-file` | Unlicense OR MIT | Export protection, model-download identity checks, and MCP lock identities: detects links, hard-link aliases, and replacements on all platforms without unsafe code |

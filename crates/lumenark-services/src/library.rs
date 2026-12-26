@@ -20,6 +20,7 @@ use crate::library::steps::{Steps, description_changes};
 
 mod capture_time;
 mod changes;
+mod comments;
 mod contents;
 mod folders;
 mod keywords;
@@ -34,6 +35,10 @@ mod tests;
 mod trash;
 
 pub use capture_time::{NewTime, TimeChange};
+pub use comments::{
+    add_comment, comment_projection, delete_comment, delete_comment_at_revision, edit_comment,
+    edit_comment_at_revision, list_comments,
+};
 pub use keywords::KeywordPathOutcome;
 pub use missing_files::{FileSearch, FileSearchReport, find_missing_files, missing_photos};
 pub use pairs::{

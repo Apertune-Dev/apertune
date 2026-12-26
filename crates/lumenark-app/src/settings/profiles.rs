@@ -13,7 +13,12 @@ use crate::settings::Settings;
 use crate::settings::window::SettingsPage;
 
 /// Not a part of profiles.
-const WITHOUT: [&str; 3] = ["active_profile", "second_screen", "tablet_keys"];
+const WITHOUT: [&str; 4] = [
+    "active_profile",
+    "second_screen",
+    "tablet_keys",
+    "collaboration",
+];
 /// Changes all the time while working, which is no reason to update a profile.
 const IGNORED: [&str; 3] = ["dock", "develop_tab", "show_filmstrip"];
 
@@ -425,6 +430,24 @@ mod tests {
         assert_eq!(started.active_profile.as_deref(), Some("Light"));
         // Also after reading it from the file.
         assert!(profiles.store.presets()[0].is_used_in(&started, &IGNORED));
+    }
+
+    /// The collaboration name is personal: profiles neither contain nor switch it.
+    #[test]
+    fn test_collaboration_is_not_a_profile_setting() {
+        let mut settings = Settings::default();
+        settings.collaboration.user_name = "Alice".into();
+        let profile = SettingsProfile::new("A".into(), &settings, &WITHOUT).unwrap();
+        assert!(!profile.settings.contains_key("collaboration"));
+
+        let mut other = Settings::default();
+        other.collaboration.user_name = "Bob".into();
+        // A different name does not mark the profile as changed.
+        assert!(profile.is_used_in(&other, &IGNORED));
+        // Applying the profile keeps the current name.
+        let (applied, rejected) = profile.apply(&other).unwrap();
+        assert!(rejected.is_empty());
+        assert_eq!(applied.collaboration.user_name, "Bob");
     }
 
     /// Exporting relies on the names of settings.

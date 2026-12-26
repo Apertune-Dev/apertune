@@ -4,8 +4,8 @@ use std::sync::atomic::AtomicBool;
 
 use image::{Rgb, RgbImage};
 use lumenark_core::{
-    CustomFieldDefinition, CustomFieldValueUpdate, CustomMetadataIssueKind, Folder, PhotoFilter,
-    Place,
+    CommentId, CustomFieldDefinition, CustomFieldValueUpdate, CustomMetadataIssueKind, Folder,
+    PhotoComment, PhotoFilter, Place,
 };
 
 use super::*;
@@ -92,6 +92,29 @@ impl Setup {
     }
 }
 
+fn comment(id: CommentId, body: &str) -> PhotoComment {
+    PhotoComment {
+        id,
+        author: "Ada".into(),
+        body: body.into(),
+        created_at: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+            .unwrap()
+            .with_timezone(&chrono::Utc),
+        revision: 1,
+        deleted: false,
+    }
+}
+
+fn replace_comment_envelope(text: &str, envelope: &str) -> String {
+    let start = text.find("<lumenark:Comments>").unwrap();
+    let end = text.find("</lumenark:Comments>").unwrap() + "</lumenark:Comments>".len();
+    format!(
+        "{}<lumenark:Comments>{envelope}</lumenark:Comments>{}",
+        &text[..start],
+        &text[end..]
+    )
+}
+
 #[test]
 fn test_keywords_and_edits_for_new_photos() {
     let setup = Setup::new();
@@ -148,6 +171,79 @@ fn test_keywords_and_edits_for_new_photos() {
     let (id, graph, keywords) = photo(&known);
     assert_eq!(graph, EditGraph::new(id));
     assert!(keywords.is_empty());
+}
+
+#[test]
+fn test_comment_import_and_damaged_envelope_report() {
+    let setup = Setup::new();
+    let first_path = setup.photo("in/first.png", 1);
+    let first = comment(CommentId::new(), "First comment");
+    let text = crate::metadata::xmp::update(
+        None,
+        &lumenark_catalog::PhotoMetadata {
+            rating: 3,
+            comments: vec![first.clone()],
+            ..Default::default()
+        },
+        lumenark_core::ImageId::new(),
+    )
+    .unwrap();
+    std::fs::write(setup.path("in/first.png.xmp"), text).unwrap();
+
+    let report = setup.import(setup.options("in"));
+    assert_eq!(report.added, 1);
+    assert!(report.comment_issues.is_empty());
+    let first_id = setup.catalog.find_by_path(&first_path).unwrap().unwrap().id;
+    assert_eq!(
+        setup.catalog.comments(first_id).unwrap(),
+        std::slice::from_ref(&first)
+    );
+
+    // A damaged envelope is nonfatal for standard metadata and never partially imports
+    // its entries. The already-known path retains its catalog thread.
+    let second_path = setup.photo("in/second.png", 2);
+    let second = comment(CommentId::new(), "Must not be partially imported");
+    let text = crate::metadata::xmp::update(
+        None,
+        &lumenark_catalog::PhotoMetadata {
+            rating: 4,
+            comments: vec![second],
+            ..Default::default()
+        },
+        lumenark_core::ImageId::new(),
+    )
+    .unwrap();
+    let damaged = replace_comment_envelope(&text, "not JSON");
+    std::fs::write(setup.path("in/second.png.xmp"), damaged).unwrap();
+    let replacement = comment(CommentId::new(), "Existing paths do not adopt this");
+    let replacement_text = crate::metadata::xmp::update(
+        None,
+        &lumenark_catalog::PhotoMetadata {
+            comments: vec![replacement],
+            ..Default::default()
+        },
+        lumenark_core::ImageId::new(),
+    )
+    .unwrap();
+    std::fs::write(setup.path("in/first.png.xmp"), replacement_text).unwrap();
+
+    let report = setup.import(setup.options("in"));
+    assert_eq!(report.added, 1);
+    assert_eq!(report.duplicates, 1);
+    assert_eq!(report.comment_issues.len(), 1);
+    assert_eq!(
+        report.comment_issues[0].path,
+        setup.path("in/second.png.xmp")
+    );
+    let second_id = setup
+        .catalog
+        .find_by_path(&second_path)
+        .unwrap()
+        .unwrap()
+        .id;
+    assert_eq!(setup.catalog.get_image(second_id).unwrap().0.rating, 4);
+    assert!(setup.catalog.comments(second_id).unwrap().is_empty());
+    assert_eq!(setup.catalog.comments(first_id).unwrap(), [first]);
 }
 
 #[test]
