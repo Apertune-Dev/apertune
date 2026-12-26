@@ -22,6 +22,21 @@ pub enum ImageError {
         source: lumenark_heif::HeifError,
     },
 
+    #[error("{source}: {path}")]
+    MissingCodec {
+        path: PathBuf,
+        #[source]
+        source: lumenark_core::MissingCodec,
+    },
+
+    #[error("Failed to {operation} {format} at {path}: {message}")]
+    Codec {
+        path: PathBuf,
+        format: lumenark_core::ImageFormat,
+        operation: lumenark_core::CodecOperation,
+        message: String,
+    },
+
     #[error("Failed to encode image to {path}: {source}")]
     Encode {
         path: PathBuf,
@@ -79,4 +94,23 @@ pub enum ImageError {
 
     #[error("Invalid image dimensions: {width}x{height}")]
     InvalidDimensions { width: u32, height: u32 },
+}
+
+impl ImageError {
+    pub fn missing_codec(&self) -> Option<&lumenark_core::MissingCodec> {
+        match self {
+            Self::MissingCodec { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn missing_codec_at(
+        path: &std::path::Path,
+        source: lumenark_core::MissingCodec,
+    ) -> Self {
+        Self::MissingCodec {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
 }

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use crate::metadata::xmp::XmpError;
 use lumenark_catalog::CatalogError;
-use lumenark_core::LayerId;
+use lumenark_core::{LayerId, MissingCodec};
 use lumenark_image::ImageError;
 use thiserror::Error;
 
@@ -219,6 +219,17 @@ pub enum ServiceError {
 
     #[error("Invalid parameter: {0}")]
     InvalidParameter(String),
+}
+
+impl ServiceError {
+    /// The missing codec provider, if that is why the operation failed. Frontends match on
+    /// this instead of on the text of the error.
+    pub fn missing_codec(&self) -> Option<&MissingCodec> {
+        match self {
+            Self::Image(error) => error.missing_codec(),
+            _ => None,
+        }
+    }
 }
 
 impl From<mtp_rs::Error> for ServiceError {

@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-# Like the workspace, but `unsafe` is allowed in `av1.rs`, `libheif.rs`, `macos.rs`, and `windows.rs`.
+# Like the workspace, but `unsafe` is allowed in `libheif.rs`, `macos.rs`, and `windows.rs`.
 [lints.rust]
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
@@ -19,12 +19,9 @@ undocumented_unsafe_blocks = "warn"
 
 [dependencies]
 image = { workspace = true }
-rav1d = { workspace = true }
+libloading = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-libloading = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true }

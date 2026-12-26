@@ -10,8 +10,8 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, pos2, vec2};
 use lumenark_core::{FolderId, ImageFormat, PerceptualHash};
 use lumenark_services::{
     Destination, DuplicateAction, FailedFile, ImportCandidate, ImportComparison, ImportJobStore,
-    ImportOptions, ImportScan, ImportSource, ScanOptions, ScanUpdate, UsbCamera, find_devices,
-    is_on_camera,
+    ImportOptions, ImportScan, ImportSource, ScanOptions, ScanUpdate, ThumbnailResult, UsbCamera,
+    find_devices, is_on_camera,
 };
 
 use crate::app::LumenarkApp;
@@ -21,10 +21,11 @@ use crate::import::similar::{NewGroup, NewReview};
 use crate::import::{ImportSettings, ui_files};
 use crate::library::sidebar::{Node, NodeTree};
 use crate::library::view::{
-    FOOTER, GridLayout, file_count, paint_badge, paint_no_preview, paint_pair_badge, paint_texture,
-    paint_video, photo_count,
+    FOOTER, GridLayout, file_count, paint_badge, paint_missing_codec, paint_no_preview,
+    paint_pair_badge, paint_texture, paint_video, photo_count,
 };
 use crate::tasks::{TaskError, TaskResult};
+use crate::thumbnail_textures::ThumbnailFailure;
 
 /// How many thumbnails are kept, which is more than fit on a screen.
 const MAX_KEPT: usize = 600;
@@ -38,7 +39,8 @@ pub(crate) struct Item {
     /// What the user chose if the library may have the photo already.
     pub resolution: Option<DuplicateAction>,
     pub texture: Option<egui::TextureHandle>,
-    has_failed: bool,
+    /// Why there is no preview, if creating it failed.
+    failure: Option<ThumbnailFailure>,
     /// Whether the scan still looks for similar photos.
     is_comparing: bool,
     /// Number of the group with similar new photos.
@@ -77,7 +79,7 @@ impl PhotoList {
             is_selected: true,
             resolution: None,
             texture: None,
-            has_failed: false,
+            failure: None,
             is_comparing: false,
             group: None,
             last_use: 0,
@@ -192,7 +194,7 @@ impl PhotoList {
         }
         let is_missing = |index: &usize| {
             let item = &self.items[*index];
-            item.texture.is_none() && !item.has_failed
+            item.texture.is_none() && item.failure.is_none()
         };
         shown.iter().copied().filter(is_missing).collect()
     }
@@ -346,15 +348,27 @@ impl ImportView {
                     item.is_comparing = false;
                 }
                 ScanUpdate::Grouped { groups } => self.photos.set_groups(groups),
-                ScanUpdate::Thumbnail { index, image } => {
+                ScanUpdate::Thumbnail { index, result } => {
                     let item = &mut self.photos.items[index];
-                    item.has_failed = image.is_none();
-                    item.texture = image.map(|image| {
-                        let size = [image.width() as usize, image.height() as usize];
-                        let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &image);
-                        let options = egui::TextureOptions::LINEAR;
-                        ctx.load_texture("import_thumbnail", pixels, options)
-                    });
+                    match result {
+                        ThumbnailResult::Loaded(image) => {
+                            item.failure = None;
+                            let size = [image.width() as usize, image.height() as usize];
+                            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &image);
+                            let options = egui::TextureOptions::LINEAR;
+                            item.texture =
+                                Some(ctx.load_texture("import_thumbnail", pixels, options));
+                        }
+                        ThumbnailResult::MissingCodec(missing) => {
+                            // A stale photo must not stay visible next to the missing-codec sign.
+                            item.failure = Some(ThumbnailFailure::MissingCodec(missing));
+                            item.texture = None;
+                        }
+                        ThumbnailResult::Failed(_) => {
+                            item.failure = Some(ThumbnailFailure::Failed);
+                            item.texture = None;
+                        }
+                    }
                 }
                 ScanUpdate::Failed(e) => {
                     self.error = Some(e.to_string());
@@ -721,8 +735,15 @@ fn ui_photo(
     }
     if item.candidate.format.is_video() {
         paint_video(&painter, area, weak);
-    } else if item.texture.is_none() && item.has_failed {
-        paint_no_preview(&painter, area, weak);
+    } else if item.texture.is_none() {
+        match &item.failure {
+            Some(ThumbnailFailure::MissingCodec(missing)) => {
+                let hover = ui.scope_id().with((index, "missing_codec"));
+                paint_missing_codec(ui, &painter, area, weak, hover, missing);
+            }
+            Some(ThumbnailFailure::Failed) => paint_no_preview(&painter, area, weak),
+            None => {}
+        }
     }
 
     let mark = Rect::from_min_size(area.min + vec2(4.0, 4.0), vec2(18.0, 18.0));

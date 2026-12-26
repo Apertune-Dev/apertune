@@ -7,8 +7,10 @@ use crate::app::LumenarkApp;
 use crate::library::sidebar::ui_drag_label;
 use crate::library::view::{
     DraggedPhotos, FOOTER, GridLayout, LibraryView, PhotoAction, REJECT_COLOR, label_color,
-    paint_badge, paint_no_preview, paint_pair_badge, paint_texture, paint_video, photo_count,
+    paint_badge, paint_missing_codec, paint_no_preview, paint_pair_badge, paint_texture,
+    paint_video, photo_count,
 };
+use crate::thumbnail_textures::ThumbnailFailure;
 
 impl LumenarkApp {
     /// Render the photos.
@@ -94,7 +96,7 @@ impl LibraryView {
         let area = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - FOOTER));
         let area = area.shrink(4.0);
         let weak = visuals.weak_text_color();
-        self.paint_photo(&painter, id, area, weak);
+        self.paint_photo(ui, &painter, id, area, weak);
 
         // Badges on top of the photo.
         let badge = |position, align, text: &str, color| {
@@ -161,15 +163,29 @@ impl LibraryView {
     }
 
     /// Paint the thumbnail of a photo, as large as it fits.
-    pub fn paint_photo(&self, painter: &egui::Painter, id: ImageId, area: Rect, weak: Color32) {
+    pub fn paint_photo(
+        &self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        id: ImageId,
+        area: Rect,
+        weak: Color32,
+    ) {
         if let Some(texture) = self.thumbnails.get(id) {
             let tint = match self.library.image(id).map(|image| image.flag) {
                 Some(Flag::Reject) => Color32::from_gray(90),
                 _ => Color32::WHITE,
             };
             paint_texture(painter, texture, area, tint);
-        } else if self.thumbnails.has_failed(id) && !self.is_video(id) {
-            paint_no_preview(painter, area, weak);
+        } else if !self.is_video(id) {
+            match self.thumbnails.failure(id) {
+                Some(ThumbnailFailure::MissingCodec(missing)) => {
+                    let hover = ui.scope_id().with((id, "missing_codec"));
+                    paint_missing_codec(ui, painter, area, weak, hover, missing);
+                }
+                Some(ThumbnailFailure::Failed) => paint_no_preview(painter, area, weak),
+                None => {}
+            }
         }
         if self.is_video(id) {
             paint_video(painter, area, weak);

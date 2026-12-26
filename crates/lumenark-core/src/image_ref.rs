@@ -50,6 +50,7 @@ pub enum ImageFormat {
     Png,
     Tiff,
     Webp,
+    Jxl,
     Avif,
     /// Photos of iPhones, and of newer cameras. They can also have the extensions `heif` and `hif`.
     Heic,
@@ -71,11 +72,12 @@ pub enum ImageFormat {
 impl ImageFormat {
     /// Every format, for exhaustive tests.
     #[cfg(test)]
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Jpeg,
         Self::Png,
         Self::Tiff,
         Self::Webp,
+        Self::Jxl,
         Self::Avif,
         Self::Heic,
         Self::Cr2,
@@ -98,9 +100,9 @@ impl ImageFormat {
     ];
 
     /// Extensions of all photos that can be opened, in lower case.
-    pub const SUPPORTED_EXTENSIONS: [&str; 20] = [
-        "jpg", "jpeg", "png", "tiff", "tif", "heic", "heif", "hif", "avif", "cr2", "cr3", "nef",
-        "nrw", "arw", "srw", "dng", "raf", "orf", "rw2", "pef",
+    pub const SUPPORTED_EXTENSIONS: [&str; 22] = [
+        "jpg", "jpeg", "png", "tiff", "tif", "webp", "jxl", "heic", "heif", "hif", "avif", "cr2",
+        "cr3", "nef", "nrw", "arw", "srw", "dng", "raf", "orf", "rw2", "pef",
     ];
 
     /// Detect format from a file extension or a name produced by [`Self::as_str`].
@@ -114,6 +116,7 @@ impl ImageFormat {
             "png" => Some(Self::Png),
             "tiff" | "tif" => Some(Self::Tiff),
             "webp" => Some(Self::Webp),
+            "jxl" => Some(Self::Jxl),
             "avif" => Some(Self::Avif),
             "heic" | "heif" | "hif" => Some(Self::Heic),
             "cr2" => Some(Self::Cr2),
@@ -139,6 +142,7 @@ impl ImageFormat {
             Self::Png => "png",
             Self::Tiff => "tiff",
             Self::Webp => "webp",
+            Self::Jxl => "jxl",
             Self::Avif => "avif",
             Self::Heic => "heic",
             Self::Cr2 => "cr2",
@@ -160,7 +164,7 @@ impl ImageFormat {
     pub fn is_supported(&self) -> bool {
         matches!(
             self,
-            Self::Jpeg | Self::Png | Self::Tiff | Self::Avif | Self::Heic
+            Self::Jpeg | Self::Png | Self::Tiff | Self::Webp | Self::Jxl | Self::Avif | Self::Heic
         ) || self.is_raw()
     }
 
@@ -180,6 +184,7 @@ impl ImageFormat {
                 | Self::Png
                 | Self::Tiff
                 | Self::Webp
+                | Self::Jxl
                 | Self::Avif
                 | Self::Heic
                 | Self::Video

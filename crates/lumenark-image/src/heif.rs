@@ -5,7 +5,8 @@ use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use lumenark_heif::{Cicp, HeifError, HeifPhoto, check_heic_decoder};
+use lumenark_core::{CodecOperation, ImageFormat, MissingCodec};
+use lumenark_heif::{Cicp, HeifError, HeifPhoto, check_avif_decoder, check_heic_decoder};
 
 use crate::decode::{DecodedImage, PhotoInfo, size_and_focus, to_text};
 use crate::error::ImageError;
@@ -88,6 +89,8 @@ pub(crate) fn info(path: &Path) -> Result<PhotoInfo, ImageError> {
     with_file(path, |file| {
         if file.is_heic() {
             check_heic_decoder()?;
+        } else if file.is_avif() {
+            check_avif_decoder()?;
         }
         let exif = file.exif();
         let orientation = Orientation::new(file.orientation());
@@ -115,9 +118,29 @@ fn with_file<T>(
     let result = catch_unwind(AssertUnwindSafe(|| read(&HeifPhoto::open(&content)?)));
     result
         .unwrap_or_else(|_| Err(HeifError::Decoder("the decoder failed".to_string())))
-        .map_err(|source| ImageError::Heif {
-            path: path.to_path_buf(),
-            source,
+        .map_err(|source| match source {
+            HeifError::MissingDecoder(hint) => ImageError::missing_codec_at(
+                path,
+                MissingCodec::new(
+                    ImageFormat::Heic,
+                    CodecOperation::Open,
+                    "the system HEIC decoder",
+                    hint,
+                ),
+            ),
+            HeifError::MissingAv1Decoder(hint) => ImageError::missing_codec_at(
+                path,
+                MissingCodec::new(
+                    ImageFormat::Avif,
+                    CodecOperation::Open,
+                    "libheif with an AV1 decoder",
+                    hint,
+                ),
+            ),
+            source => ImageError::Heif {
+                path: path.to_path_buf(),
+                source,
+            },
         })
 }
 

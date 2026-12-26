@@ -186,6 +186,15 @@ jobs:
           sudo apt-get install -y libheif1 libheif-plugin-libde265
           echo "LUMENARK_REQUIRE_HEIC=1" >> "$GITHUB_ENV"
 
+      # The same for the system codecs of WebP and JPEG XL (ADR-048). The app loads
+      # them while it runs, so building does not notice changes.
+      - name: Require WebP and JPEG XL codecs
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get install -y libwebp-dev libjxl-dev
+          echo "LUMENARK_REQUIRE_WEBP=1" >> "$GITHUB_ENV"
+          echo "LUMENARK_REQUIRE_JXL=1" >> "$GITHUB_ENV"
+
       - name: Run tests
         run: cargo test --workspace --all-targets --no-fail-fast
 
@@ -208,6 +217,8 @@ jobs:
             gcc \
             libxcb-devel \
             libxkbcommon-devel \
+            libwebp \
+            libjxl \
             libwayland-client \
             openssl-devel \
             pkgconf-pkg-config \
@@ -289,6 +300,8 @@ jobs:
             gcc \
             libxcb-devel \
             libxkbcommon-devel \
+            libwebp \
+            libjxl \
             openssl-devel \
             pkgconf-pkg-config \
             curl \

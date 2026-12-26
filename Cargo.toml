@@ -50,14 +50,12 @@ flate2 = "1"
 half = { version = "2.7", features = ["bytemuck"] }
 moxcms = "0.8"
 tiff = { version = "0.11", default-features = false }
-image-webp = "0.2"
 jpeg-encoder = "0.7.1"
 # AVIF files with a high dynamic range, same versions as in image (ADR-037)
 avif-serialize = "0.8.6"
 rav1e = { version = "0.8.1", default-features = false, features = ["threading"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp", "avif"] }
-# Decodes AVIF photos (ADR-040). Its assembler code would need `nasm` for building.
-rav1d = { version = "1.1", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+# WebP and JPEG XL use the libraries installed on the system (ADR-048).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "avif"] }
 # Font rasterization for text watermarks (Apache-2.0, pure Rust).
 ab_glyph = "0.2"
 
@@ -90,6 +88,8 @@ mtp-rs = "0.43"
 # Load libgphoto2 for tethering (ADR-030), and libheif for HEIC photos (ADR-040).
 libc = "0.2"
 libloading = "0.8"
+# JPEG XL headers and metadata only; pixels come from the system libjxl (ADR-048).
+jxl-oxide = { version = "0.12.6", default-features = false }
 # Asks Windows whether it converts the colors of a screen.
 windows-sys = { version = "0.61", features = [
     "Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_ColorSystem",
@@ -169,7 +169,6 @@ flashraw = { opt-level = 3 }
 flashraw-core = { opt-level = 3 }
 flashraw-codecs = { opt-level = 3 }
 flashraw-formats = { opt-level = 3 }
-rav1d = { opt-level = 3, debug-assertions = false, overflow-checks = false }
 lumenark-heif = { opt-level = 3 }
 jxl-bitstream = { opt-level = 3 }
 jxl-coding = { opt-level = 3 }

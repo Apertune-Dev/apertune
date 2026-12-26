@@ -1,7 +1,7 @@
 //! The layout of the grid, and what is painted on photos.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Vec2, pos2, vec2};
-use lumenark_core::ColorLabel;
+use lumenark_core::{ColorLabel, MissingCodec};
 
 /// Space between photos in the grid.
 const GAP: f32 = 8.0;
@@ -69,6 +69,43 @@ pub(crate) fn paint_no_preview(painter: &egui::Painter, area: Rect, color: Color
         font,
         color,
     );
+}
+
+/// Paint the sign that the codec of a photo is missing: a puzzle piece with the name of the
+/// format, and the recovery hint on hover. `id` separates the hover from the photo around it.
+pub(crate) fn paint_missing_codec(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    area: Rect,
+    color: Color32,
+    id: egui::Id,
+    missing: &MissingCodec,
+) {
+    let center = area.center();
+    let side = (area.width().min(area.height()) * 0.3).clamp(16.0, 42.0);
+    let knob = side * 0.22;
+    // The piece sits above the middle, so that the name of the format fits below it.
+    let body = Rect::from_center_size(center - vec2(0.0, side * 0.2), Vec2::splat(side * 0.72));
+    painter.rect_filled(body, side * 0.1, color);
+    // A puzzle piece has a knob on one side and a socket on another.
+    painter.circle_filled(pos2(body.center().x, body.top()), knob, color);
+    let stroke = egui::Stroke::new((side * 0.07).max(1.0), color);
+    painter.circle_stroke(pos2(body.right(), body.center().y), knob, stroke);
+    let font = FontId::proportional(12.0);
+    let label = missing.format.as_str().to_uppercase();
+    let text = painter.text(
+        pos2(center.x, body.bottom() + knob + 2.0),
+        Align2::CENTER_TOP,
+        label,
+        font,
+        color,
+    );
+    let icon = Rect::from_min_max(
+        pos2(body.left() - knob, body.top() - knob),
+        pos2(body.right() + knob, body.bottom()),
+    );
+    ui.interact(icon.union(text), id, egui::Sense::hover())
+        .on_hover_text(&missing.hint);
 }
 
 /// Paint the sign for playing on top of the picture of a video, or instead of it.

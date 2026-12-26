@@ -19,6 +19,7 @@ pub(crate) enum SettingsPage {
     Color,
     Pen,
     Export,
+    Codecs,
     Backup,
     Ai,
     Plugins,
@@ -26,7 +27,7 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::General,
         Self::Appearance,
         Self::Import,
@@ -34,6 +35,7 @@ impl SettingsPage {
         Self::Color,
         Self::Pen,
         Self::Export,
+        Self::Codecs,
         Self::Backup,
         Self::Ai,
         Self::Plugins,
@@ -49,6 +51,7 @@ impl SettingsPage {
             Self::Color => "Screen and print",
             Self::Pen => "Pen and tablet",
             Self::Export => "Export",
+            Self::Codecs => "Codecs",
             Self::Backup => "Backup",
             Self::Ai => "AI",
             Self::Plugins => "Plugins",
@@ -203,6 +206,7 @@ impl LumenarkApp {
                 self.ui_export_choices(ui);
             }
             SettingsPage::Backup => self.ui_backup_page(ui),
+            SettingsPage::Codecs => self.ui_codecs_page(ui),
             SettingsPage::Ai => self.ui_ai_settings(ui),
             SettingsPage::Plugins => self.ui_plugins(ui),
             SettingsPage::Shortcuts => self.ui_shortcuts(ui),

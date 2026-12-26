@@ -19,7 +19,8 @@ half = { workspace = true }
 image = { workspace = true }
 moxcms = { workspace = true }
 tiff = { workspace = true }
-image-webp = { workspace = true }
+libloading = { workspace = true }
+jxl-oxide = { workspace = true }
 jpeg-encoder = { workspace = true }
 avif-serialize = { workspace = true }
 rav1e = { workspace = true }

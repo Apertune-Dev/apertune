@@ -42,6 +42,7 @@ struct Reference {
 #[derive(Debug, Clone)]
 pub struct Container<'a> {
     file: &'a [u8],
+    ftyp: Range<usize>,
     primary: u32,
     items: Vec<Item>,
     properties: Vec<Property>,
@@ -161,6 +162,7 @@ impl<'a> Container<'a> {
             return None;
         }
         let reader = Reader::new(file, 0..file.len());
+        let ftyp = reader.clone().find_box(b"ftyp")?;
         let mut meta = Reader::new(file, reader.find_box(b"meta")?);
         meta.version()?;
         let part = |kind| Some(Reader::new(file, meta.clone().find_box(kind)?));
@@ -169,6 +171,7 @@ impl<'a> Container<'a> {
         let (version, _) = primary.version()?;
         let mut container = Self {
             file,
+            ftyp,
             primary: primary.number(if version == 0 { 2 } else { 4 })? as u32,
             items: items(part(b"iinf")?)?,
             properties: Vec::new(),
@@ -179,6 +182,11 @@ impl<'a> Container<'a> {
         container.read_properties(part(b"iprp")?)?;
         container.item(container.primary)?;
         Some(container)
+    }
+
+    /// The major brand, minor version, and compatible brands.
+    pub fn ftyp(&self) -> &'a [u8] {
+        &self.file[self.ftyp.clone()]
     }
 
     /// The photo itself.

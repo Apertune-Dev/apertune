@@ -14,7 +14,9 @@ use std::thread::JoinHandle;
 use chrono::NaiveDateTime;
 use image::RgbaImage;
 use lumenark_catalog::{Catalog, KeptPhotos};
-use lumenark_core::{EditGraph, ImageFormat, ImageId, ImageRef, PerceptualHash, compute_file_hash};
+use lumenark_core::{
+    EditGraph, ImageFormat, ImageId, ImageRef, MissingCodec, PerceptualHash, compute_file_hash,
+};
 use lumenark_image::{LinearImage, Renderer, perceptual_hash, photo_info};
 use tracing::warn;
 
@@ -109,6 +111,17 @@ pub struct PhotoLook {
     pub hash: Option<PerceptualHash>,
 }
 
+/// What creating the thumbnail of a photo at the source found out.
+#[derive(Debug)]
+pub enum ThumbnailResult {
+    /// The small picture, ready to show.
+    Loaded(RgbaImage),
+    /// The photo needs a codec that is not installed, with guidance for the user.
+    MissingCodec(MissingCodec),
+    /// Anything else went wrong, with the reason.
+    Failed(String),
+}
+
 /// News from a running scan. The numbers are positions in the list of candidates.
 #[derive(Debug)]
 pub enum ScanUpdate {
@@ -141,10 +154,11 @@ pub enum ScanUpdate {
     /// New photos that look similar to each other, or are identical. Comes once after all photos were
     /// compared, if similar photos are wanted.
     Grouped { groups: Vec<Vec<SimilarNewPhoto>> },
-    /// `None` if it could not be created.
+    /// The thumbnail of a photo, or why there is none. A missing codec keeps its type, so that
+    /// the user can be told what to install.
     Thumbnail {
         index: usize,
-        image: Option<RgbaImage>,
+        result: ThumbnailResult,
     },
     /// The source cannot be read. Nothing else follows.
     Failed(ServiceError),
@@ -557,10 +571,14 @@ impl Scanner {
     }
 
     fn send_thumbnail(&self, index: usize, image: Result<RgbaImage, ServiceError>) {
-        let image = image.inspect_err(|e| warn!(error = %e, "No thumbnail"));
-        let image = image.ok();
-        let image = image.map(|image| self.renderer.display().convert_srgb(image));
-        self.send(ScanUpdate::Thumbnail { index, image });
+        let result = match image {
+            Ok(image) => ThumbnailResult::Loaded(self.renderer.display().convert_srgb(image)),
+            Err(e) => {
+                warn!(error = %e, "No thumbnail");
+                thumbnail_failure(&e)
+            }
+        };
+        self.send(ScanUpdate::Thumbnail { index, result });
         self.shared.lock().running.remove(&index);
     }
 
@@ -660,6 +678,15 @@ fn find_content(catalog: &Catalog, path: &Path) -> (Option<String>, Vec<LibraryM
         warn!(path = %path.display(), error = %e, "Failed to compare photo");
         (None, Vec::new())
     })
+}
+
+/// Why a thumbnail could not be created. A missing codec keeps its type, so that the user can
+/// be told what to install; anything else is only its message.
+fn thumbnail_failure(error: &ServiceError) -> ThumbnailResult {
+    match error.missing_codec() {
+        Some(missing) => ThumbnailResult::MissingCodec(missing.clone()),
+        None => ThumbnailResult::Failed(error.to_string()),
+    }
 }
 
 /// Read the small picture that a camera has made.
@@ -1008,13 +1035,14 @@ mod tests {
 
         scan.request_thumbnails(vec![2, 3]);
         for _ in 0..2 {
-            let ScanUpdate::Thumbnail { index, image } = next(&scan) else {
+            let ScanUpdate::Thumbnail { index, result } = next(&scan) else {
                 panic!("everything is checked");
             };
-            assert_eq!(
-                image.map(|image| image.dimensions()),
-                (index == 2).then_some((60, 40))
-            );
+            let dimensions = match result {
+                ThumbnailResult::Loaded(image) => Some(image.dimensions()),
+                _ => None,
+            };
+            assert_eq!(dimensions, (index == 2).then_some((60, 40)));
         }
         let scan = setup.scan(ImportSource::Folder(setup.path("missing")), Some(scan));
         assert!(matches!(next(&scan), ScanUpdate::Failed(_)));
@@ -1258,7 +1286,7 @@ mod tests {
             update,
             ScanUpdate::Thumbnail {
                 index: 1,
-                image: None
+                result: ThumbnailResult::Failed(_)
             }
         ));
         // The camera can be used again right after this.
@@ -1417,5 +1445,32 @@ mod tests {
         let thumbnail = read_thumbnail(bytes.get_ref()).unwrap();
         assert_eq!(thumbnail.dimensions(), (384, 192));
         assert!(read_thumbnail(b"no image").is_err());
+    }
+
+    #[test]
+    fn test_missing_codec_keeps_its_type_in_thumbnails() {
+        use lumenark_core::CodecOperation;
+        use lumenark_image::ImageError;
+
+        let missing = MissingCodec::new(
+            ImageFormat::Webp,
+            CodecOperation::Open,
+            "libwebp",
+            "Install the WebP library and restart the app",
+        );
+        let error = ServiceError::Image(ImageError::MissingCodec {
+            path: PathBuf::from("card/a.webp"),
+            source: missing.clone(),
+        });
+        match thumbnail_failure(&error) {
+            ThumbnailResult::MissingCodec(found) => assert_eq!(found, missing),
+            other => panic!("{other:?}"),
+        }
+        // Anything else stays a plain failure with its message.
+        let damaged = ServiceError::Io(std::io::Error::other("damaged file"));
+        match thumbnail_failure(&damaged) {
+            ThumbnailResult::Failed(message) => assert!(message.contains("damaged file")),
+            other => panic!("{other:?}"),
+        }
     }
 }

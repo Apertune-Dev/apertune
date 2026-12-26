@@ -94,7 +94,6 @@ crates = [
     "anymap3 1.1.0",
     "arboard 3.7.0",
     "async-trait 0.1.92",
-    "atomig-macro 0.4.0",
     "blake3 1.8.9",
     "color 0.3.3",
     "constant_time_eq 0.6.2",
@@ -124,7 +123,6 @@ crates = [
     "half 2.7.1",
     "ident_case 1.0.1",
     "image 0.25.10",
-    "image-webp 0.2.5",
     "inventory 0.3.28",
     "itoa 1.0.19",
     "jxl-bitstream 1.1.0",
@@ -244,14 +242,6 @@ crates = [
     "wgpu-types 31.0.1",
     "zune-core 0.4.12",
     "zune-jpeg 0.4.21",
-]
-
-[[canonical_fallbacks]]
-id = "BSD-2-Clause"
-text_sha256 = "46a6dd29b16e9b73f112df5f63a2dae1dd904f9822e47f0bb261c54fd55c6375"
-reason = "Canonical BSD-2-Clause text emitted by cargo-about 0.9.3 for rav1e 0.8.1, whose own LICENSE is emitted separately; reviewed against the locked runtime graph."
-crates = [
-    "rav1e 0.8.1",
 ]
 
 [[canonical_fallbacks]]

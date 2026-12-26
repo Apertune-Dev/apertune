@@ -32,8 +32,8 @@ mod removing;
 mod tests;
 
 pub(crate) use painting::{
-    FOOTER, GridLayout, REJECT_COLOR, label_color, paint_badge, paint_no_preview, paint_pair_badge,
-    paint_texture, paint_video,
+    FOOTER, GridLayout, REJECT_COLOR, label_color, paint_badge, paint_missing_codec,
+    paint_no_preview, paint_pair_badge, paint_texture, paint_video,
 };
 
 /// State of the Library module.

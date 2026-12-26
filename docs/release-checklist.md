@@ -58,6 +58,8 @@ download from **Artifacts** at the bottom of the run. Pushing a version tag publ
 - [ ] HDR stays right after moving the window to another screen, changing its size, opening the second window, and turning HDR off in the system
 - [ ] A HEIC photo of an iPhone and one of a Canon or Sony camera open on macOS and on Windows, upright and with the same colors as in other apps. The same for an AVIF photo
 - [ ] Without the extensions of the Microsoft Store (Windows), or without a decoder for HEVC (Fedora without RPM Fusion), importing a HEIC photo says what to install
+- [ ] A WebP photo and a standalone JPEG XL photo open on macOS and on Windows when libwebp and libjxl are installed, upright and with the same colors as in other apps. Without those libraries, they show the missing-codec icon with installation guidance, and importing says what to install
+- [ ] WebP and AVIF exports work on macOS and on Windows, with their metadata. The Settings Codecs page lists every format with its provider, and Rescan finds a codec installed while the app was open
 - [ ] Apple ProRAW photos of an iPhone 12 to 15, and of a newer one with JPEG XL, open with similar brightness as on the phone
 - [ ] Importing from a camera or phone and from a memory card (with videos of a Sony or Panasonic camera, if possible) also imports the videos. A double-click opens them in the default player on Windows, macOS, and Linux
 - [ ] Lens profile stored in a RAW photo (Sony, Fujifilm, Nikon Z, Panasonic, or Olympus): straight lines are straight, and color fringes at the corners disappear

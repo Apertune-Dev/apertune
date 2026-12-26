@@ -13,12 +13,14 @@ use crate::error::ImageError;
 use crate::focus::read_focus;
 use crate::gain_map::GainMap;
 use crate::heif;
+use crate::jxl;
 use crate::lens::Shot;
 use crate::linear_image::LinearImage;
 use crate::look::Look;
 use crate::metadata::{ExifInfo, Metadata, read_exif, tiff_profile, tiff_xmp};
 use crate::profile::{FileProfile, Profile};
 use crate::raw::{decode_raw, decode_raw_strict, raw_info};
+use crate::webp;
 
 /// A decoded image file.
 #[derive(Debug)]
@@ -51,6 +53,12 @@ fn decode_file(path: &Path, with_gain_map: bool) -> Result<DecodedImage, ImageEr
     debug!(path = %path.display(), "Decoding image");
     if heif::is_heif(path)? {
         return heif::decode(path, with_gain_map);
+    }
+    if webp::is_webp(path)? {
+        return webp::decode(path);
+    }
+    if jxl::is_jxl(path)? {
+        return jxl::decode(path);
     }
     let decode_error = |source| ImageError::Decode {
         path: path.to_path_buf(),
@@ -182,6 +190,12 @@ pub fn photo_info(path: &Path) -> Result<PhotoInfo, ImageError> {
     }
     if heif::is_heif(path)? {
         return heif::info(path);
+    }
+    if webp::is_webp(path)? {
+        return webp::info(path);
+    }
+    if jxl::is_jxl(path)? {
+        return jxl::info(path);
     }
     let mut decoder = open_decoder(path)?;
     let exif = read_exif(&mut decoder, path);
