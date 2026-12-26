@@ -100,9 +100,9 @@ pub fn prepare(mask: &Mask) -> Vec<Prepared> {
             MaskShape::Brush { strokes } => {
                 Prepared::Brush(strokes.iter().flat_map(split).collect())
             }
-            MaskShape::Subject { image, .. } | MaskShape::People { image, .. } => {
-                Prepared::Picture(Picture::new(image, mask.feather))
-            }
+            MaskShape::Subject { image, .. }
+            | MaskShape::People { image, .. }
+            | MaskShape::Sky { image } => Prepared::Picture(Picture::new(image, mask.feather)),
             MaskShape::ColorRange { colors, .. } => {
                 let place = |color: &Rgb| grade::range_position(color.map(decode));
                 Prepared::Colors(colors.iter().map(place).collect())

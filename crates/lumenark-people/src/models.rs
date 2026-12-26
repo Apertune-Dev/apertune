@@ -19,6 +19,7 @@ pub static FACES: Model = Model::new(include_bytes!("../../../assets/people/face
 pub static LANDMARKS: Model =
     Model::new(include_bytes!("../../../assets/people/landmarks.onnx"), 0.0);
 pub static PARTS: Model = Model::new(include_bytes!("../../../assets/people/parts.onnx"), 0.0);
+pub static SKY: Model = Model::new(include_bytes!("../../../assets/sky/sky.onnx"), 0.0);
 
 fn failed(error: impl std::fmt::Display) -> PeopleError {
     PeopleError::Model(format!("{error:#}"))

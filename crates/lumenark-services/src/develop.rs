@@ -17,6 +17,7 @@ pub(crate) mod preset;
 mod repair_search;
 mod repairs;
 pub(crate) mod session;
+mod sky;
 pub(crate) mod starting_detail;
 pub(crate) mod starting_lens;
 mod step_name;
@@ -57,6 +58,7 @@ pub use repairs::{
     move_repair, move_repair_source, remove_repair, set_repair_settings,
 };
 pub use session::{ImageSession, LensChoice, Shown, SubjectSearch};
+pub use sky::SkySearch;
 pub use starting_detail::use_starting_detail;
 pub use starting_lens::use_starting_lens;
 pub use step_name::step_names;

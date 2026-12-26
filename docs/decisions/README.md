@@ -80,6 +80,7 @@ change something that it covers, because it also has the reasons and what was tr
 |---|---|
 | [010](010-ai-provider-trait-abstraction.md) | All AI features go through the `AiProvider` trait |
 | [045](045-small-models-find-people-and-are-part-of-the-app.md) | Three small models that find people are part of the app. This needs no provider |
+| [048](048-an-own-small-model-finds-the-sky.md) | An own small model finds the sky. It may only be trained with photos that allow commercial use and changes |
 | [009](009-rmcp-for-mcp-server.md) | `rmcp` for the MCP server |
 
 ## New decisions

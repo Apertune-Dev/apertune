@@ -38,6 +38,17 @@ files = [
     "assets/people/README.md",
 ]
 
+[[assets]]
+name = "Model that finds the sky"
+path = "assets/sky/sky.onnx"
+license = "Apache-2.0"
+source = "https://github.com/Apertune-Dev/Lumenark"
+attribution = "Made by the Lumenark contributors with photos and annotations of COCO 2017 (Common Objects in Context, https://cocodataset.org). The annotations are by the COCO Consortium and licensed under CC BY 4.0."
+notes = "The photos and annotations are not part of the app. See assets/sky/README.md for how they were selected."
+files = [
+    "assets/sky/README.md",
+]
+
 # These notices need explicit paths or a reviewed legacy encoding. Keep exact crate
 # versions and paths explicit. Other harvested source paths are validated and
 # emitted automatically with crate-relative provenance.

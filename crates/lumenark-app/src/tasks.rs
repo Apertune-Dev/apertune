@@ -77,6 +77,11 @@ pub enum TaskResult {
         target: SubjectTarget,
         result: Result<MaskShape, TaskError>,
     },
+    /// The sky in the open photo, or why there is none.
+    Sky {
+        target: SubjectTarget,
+        result: Result<MaskShape, TaskError>,
+    },
     /// A new angle and perspective for the open photo.
     Upright {
         id: ImageId,

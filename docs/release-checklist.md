@@ -67,6 +67,7 @@ download from **Artifacts** at the bottom of the run. Pushing a version tag publ
 - [ ] Touch: one finger moves the photo, two zoom it, and the palm does nothing while the pen is used
 - [ ] Drawing tablet on Wayland and Windows: pressing harder changes the brush as chosen in **Settings > Pen and tablet**, without visible steps, and the field there shows the pressure. A finger on a touch screen paints with full strength
 - [ ] **People** in Develop finds everyone in a group photo and in a RAW portrait. Hair, face skin, and eyes fit, and choosing one face selects only that person
+- [ ] **Sky** in Develop selects the sky of own landscapes, also with clouds, trees, a lake, at night, and of a RAW photo, and says so if there is none
 - [ ] The middle mouse button moves a zoomed photo in Develop
 - [ ] HDR photos (JPEG and HEIC) of an Android phone and an iPhone are about as bright as on the phone while **HDR** is on, and the histogram continues above white
 - [ ] Without an HDR screen, the **HDR** button is gray and explains why
@@ -101,7 +102,7 @@ says more, check them on Windows and macOS, with a graphics card. Remove a line 
 - [ ] The strength of the sliders, sharpening, noise reduction, color mixer, grading, black and white, vignette, and grain, with own photos
 - [ ] RAW photos of other cameras, also with X-Trans sensors and more than 40 megapixels
 - [ ] Profiles of real cameras, also copied to many photos on a slow drive
-- [ ] Masks for color ranges and people, and masks on photos with a corrected lens
+- [ ] Masks for color ranges, people, and the sky, and masks on photos with a corrected lens
 - [ ] Lens correction with photos of straight lines, repairs, and perspective
 - [ ] Layer templates with real photos, and the node view with many layers
 - [ ] Previews while moving a slider, with a soft proof and with plugins

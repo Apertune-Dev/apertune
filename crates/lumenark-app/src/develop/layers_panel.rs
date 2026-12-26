@@ -762,6 +762,9 @@ impl LumenarkApp {
                     self.choose_tool(tool);
                 }
             }
+            if ui.button("Sky").clicked() {
+                self.select_sky(ui.ctx());
+            }
             ui.menu_button("People", |ui| self.ui_people_menu(ui));
         });
     }
@@ -774,6 +777,9 @@ impl LumenarkApp {
                     if ui.button(name).clicked() {
                         self.choose_tool(tool);
                     }
+                }
+                if ui.button("Sky").clicked() {
+                    self.select_sky(ui.ctx());
                 }
                 ui.menu_button("People", |ui| self.ui_people_menu(ui));
             })
@@ -914,6 +920,9 @@ impl LumenarkApp {
             MaskShape::People { parts, people, .. } => {
                 self.ui_people_mask(ui, layer, (parts, people));
             }
+            MaskShape::Sky { .. } => {
+                ui.weak("If something is missing or too much, add a brush.");
+            }
             MaskShape::ColorRange { .. } => self.ui_color_range(ui, layer, shape),
             MaskShape::AiSubject { .. } | MaskShape::AiSky { .. } => {}
         }
@@ -1013,6 +1022,7 @@ pub fn shape_name(shape: &MaskShape) -> &'static str {
         MaskShape::Brush { .. } => "Brush",
         MaskShape::Subject { .. } => "Subject",
         MaskShape::People { parts, .. } => parts_name(parts),
+        MaskShape::Sky { .. } => "Sky",
         MaskShape::AiSubject { .. } => "AI Subject",
         MaskShape::AiSky { .. } => "AI Sky",
     }

@@ -218,7 +218,7 @@ impl EditGraph {
     /// Increase this for every format change, even an added field, so that an
     /// older app reports an error instead of silently dropping edits. Then teach
     /// [`from_json`](Self::from_json) to upgrade the previous version.
-    pub const CURRENT_VERSION: u32 = 17;
+    pub const CURRENT_VERSION: u32 = 18;
 
     /// Create a new edit graph without edits.
     pub fn new(image_id: ImageId) -> Self {
@@ -428,8 +428,8 @@ impl EditGraph {
                     }
                     graph["start_lens"] = serde_json::Value::Null;
                 }
-                // Version 15 had no pressure in brush strokes, which is optional, and version 16 no
-                // masks of people.
+                // Version 15 had no pressure in brush strokes, which is optional, version 16 no
+                // masks of people, and version 17 none of the sky.
                 graph["version"] = Self::CURRENT_VERSION.into();
                 Ok(serde_json::from_value(graph)?)
             }
@@ -545,10 +545,12 @@ mod tests {
         // What the user chose stays.
         assert!(graph.moved_to(&raw).lens.profile.is_none());
 
-        // Version 15 differs only in brush strokes.
-        let mut saved = serde_json::to_value(&raw).unwrap();
-        saved["version"] = 15.into();
-        assert_eq!(EditGraph::from_json(&saved.to_string()).unwrap(), raw);
+        // Versions 15 to 17 differ only in brush strokes and kinds of masks.
+        for version in 15..=17 {
+            let mut saved = serde_json::to_value(&raw).unwrap();
+            saved["version"] = version.into();
+            assert_eq!(EditGraph::from_json(&saved.to_string()).unwrap(), raw);
+        }
 
         // Earlier versions only had profiles of the database.
         let mut expected = jpeg;

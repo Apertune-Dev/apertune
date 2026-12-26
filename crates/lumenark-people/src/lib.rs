@@ -1,8 +1,10 @@
 //! Finds people in photos, and the parts that they consist of: hair, skin, eyes, and more.
+//! Also finds the sky ([`find_sky`]).
 //!
 //! Three small neural networks run on this computer (ADR-045). They come with the app, see
 //! `assets/people/README.md`. The first one finds faces, the second one the shape of the eyes
-//! and the mouth, and the third one hair, skin, and clothes.
+//! and the mouth, and the third one hair, skin, and clothes. A fourth one finds the sky
+//! (ADR-048, `assets/sky/README.md`).
 //!
 //! Positions are fractions of the photo (0.0 to 1.0, origin top left), as in masks.
 
@@ -12,6 +14,7 @@ mod faces;
 mod models;
 mod owners;
 mod shapes;
+mod sky;
 
 use lumenark_core::{MaskImage, PersonPart};
 use lumenark_image::LinearImage;
@@ -22,12 +25,14 @@ use crate::faces::Face;
 use crate::owners::Owners;
 use crate::shapes::Canvas;
 
+pub use crate::sky::find_sky;
+
 /// Longer side of the masks.
 pub const MASK_SIDE: u32 = 1536;
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum PeopleError {
-    #[error("The search for people failed: {0}")]
+    #[error("Searching the photo failed: {0}")]
     Model(String),
 }
 

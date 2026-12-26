@@ -93,12 +93,13 @@ fn shape_strength(shape: &MaskShape, feather: f32, input: MaskInput) -> f32 {
             let soft = smoothness + feather;
             fade(-min, soft - min, -luminance) * fade(*max, max + soft, luminance)
         }
-        // Brushes, colors, and subjects are prepared. AI masks have a storage format, but
+        // Brushes, colors, and what the app found are prepared. AI masks have a storage format, but
         // nothing creates them yet.
         MaskShape::ColorRange { .. }
         | MaskShape::Brush { .. }
         | MaskShape::Subject { .. }
         | MaskShape::People { .. }
+        | MaskShape::Sky { .. }
         | MaskShape::AiSubject { .. }
         | MaskShape::AiSky { .. } => 0.0,
     }

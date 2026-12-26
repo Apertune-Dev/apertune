@@ -12,7 +12,7 @@ use lumenark_services::ImageSession;
 
 const ICON: f32 = 18.0;
 /// The bar shows names next to the icons if it is at least this wide.
-const WIDTH_WITH_NAMES: f32 = 1580.0;
+const WIDTH_WITH_NAMES: f32 = 1630.0;
 
 /// The edge of a plaster from the bottom left to the top right.
 const PLASTER: [(f32, f32); 9] = [
@@ -52,6 +52,7 @@ pub enum Icon {
     Dropper,
     Subject,
     People,
+    Sky,
     Before,
     Compare,
     Grid,
@@ -178,6 +179,17 @@ impl LumenarkApp {
             }
         }
 
+        let is_searching = self.sky_search.is_some();
+        let help = format!(
+            "Select the sky, without its reflections.\nAdds to the mask of the selected layer. If \
+             the background is selected, it creates a layer ({command}+Z removes it)."
+        );
+        if tool_button(ui, (Icon::Sky, "Sky"), is_searching, has_names)
+            .on_hover_text(help)
+            .clicked()
+        {
+            self.select_sky(ui.ctx());
+        }
         let help = format!(
             "Find people, and select their hair, skin, eyes, or other parts.\nAdds to the mask of \
              the selected layer. If the background is selected, it creates a layer ({command}+Z \
@@ -402,6 +414,7 @@ impl Icon {
             }
             Self::Subject => paint_subject(painter, rect, stroke),
             Self::People => paint_people(painter, rect, stroke),
+            Self::Sky => paint_sky(painter, rect, stroke),
             Self::Before => {
                 let frame = Rect::from_min_max(at(1.5, 3.0), at(16.5, 15.0));
                 let left = Rect::from_min_max(frame.min, at(9.0, 15.0));
@@ -574,6 +587,31 @@ fn paint_people(painter: &Painter, rect: Rect, stroke: Stroke) {
         (11.5, 8.0),
     ]);
     line(&[(13.5, 11.0), (15.5, 11.5), (17.0, 15.5)]);
+}
+
+/// A cloud above the horizon.
+fn paint_sky(painter: &Painter, rect: Rect, stroke: Stroke) {
+    let at = |(x, y): (f32, f32)| rect.min + vec2(x, y) * (rect.width() / 18.0);
+    let line = |points: &[(f32, f32)]| {
+        let points = points.iter().copied().map(at).collect();
+        painter.add(Shape::line(points, stroke));
+    };
+    line(&[
+        (4.5, 11.0),
+        (2.5, 10.0),
+        (2.5, 7.5),
+        (5.0, 6.5),
+        (6.0, 3.5),
+        (9.0, 2.5),
+        (11.5, 4.0),
+        (12.0, 6.0),
+        (14.5, 6.5),
+        (15.5, 8.5),
+        (14.5, 10.5),
+        (13.0, 11.0),
+        (4.5, 11.0),
+    ]);
+    line(&[(1.0, 15.0), (17.0, 15.0)]);
 }
 
 /// The corners of a photo with an area in the middle.

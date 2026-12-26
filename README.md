@@ -137,5 +137,8 @@ for dependency license compatibility analysis.
 The models that find people in [`assets/people/`](assets/people/README.md) are by Google and
 licensed under Apache-2.0.
 
+The model that finds the sky in [`assets/sky/`](assets/sky/README.md) was made for this project, with
+freely licensed photos and annotations of [COCO](https://cocodataset.org).
+
 The lens database in [`assets/lensfun/`](assets/lensfun/README.md) comes from the
 [Lensfun project](https://lensfun.github.io/) and is licensed under CC BY-SA 3.0.

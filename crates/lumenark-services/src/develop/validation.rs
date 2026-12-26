@@ -396,6 +396,8 @@ fn validate_component(
                 validate_point(&format!("component {index} face"), *face)?;
             }
         }
+        // Nothing besides its picture, which is always valid.
+        MaskShape::Sky { .. } if is_stored => {}
         MaskShape::AiSubject {
             model,
             confidence_threshold,
@@ -409,6 +411,7 @@ fn validate_component(
         MaskShape::AiSky { model } if is_stored => validate_model(model, index)?,
         MaskShape::Subject { .. }
         | MaskShape::People { .. }
+        | MaskShape::Sky { .. }
         | MaskShape::AiSubject { .. }
         | MaskShape::AiSky { .. } => {
             return Err(invalid(

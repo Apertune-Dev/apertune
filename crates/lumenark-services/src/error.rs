@@ -172,6 +172,9 @@ pub enum ServiceError {
     #[error("This was not found in the photo. People have to be big enough and visible")]
     NoPeople,
 
+    #[error("No sky was found in this photo. Use the brush or a gradient instead")]
+    NoSky,
+
     #[error(transparent)]
     People(#[from] lumenark_people::PeopleError),
 

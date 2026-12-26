@@ -1,8 +1,8 @@
 //! Masks — where on the image a layer applies.
 //!
 //! Positions and sizes are fractions of the image (0.0 to 1.0, origin top left),
-//! so a mask looks the same at preview and export resolution. AI masks have a
-//! storage format, but nothing creates or renders them yet.
+//! so a mask looks the same at preview and export resolution. Masks of AI providers have
+//! a storage format, but nothing creates or renders them yet.
 
 use std::sync::Arc;
 
@@ -103,6 +103,11 @@ pub enum MaskShape {
         /// How strongly each part of the photo is selected.
         image: Arc<MaskImage>,
     },
+    /// The sky that the app found, without its reflections.
+    Sky {
+        /// How strongly each part of the photo is selected.
+        image: Arc<MaskImage>,
+    },
     /// AI-generated subject mask. The mask data is stored as a brush-shaped
     /// alpha buffer alongside the edit graph; this variant records the model
     /// and parameters used to generate it.
@@ -110,7 +115,7 @@ pub enum MaskShape {
         model: String,
         confidence_threshold: f32,
     },
-    /// AI-generated sky mask. Same storage approach as [`Self::AiSubject`].
+    /// Sky mask of an AI provider. Same storage approach as [`Self::AiSubject`].
     AiSky { model: String },
 }
 

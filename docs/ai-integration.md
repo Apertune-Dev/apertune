@@ -100,7 +100,7 @@ Today, the app has a simple built-in denoise, local ONNX models with `tract` (3)
 ### 3. Local — tract + tract-wgpu (image inference foundation)
 
 - **Crates:** `tract-onnx`, `tract-wgpu`
-- **Models:** User-selected local ONNX image-to-image models. Only the small models that find people are bundled (`lumenark-people`, ADR-045); nothing is downloaded automatically
+- **Models:** User-selected local ONNX image-to-image models. Only the small models that find people and the sky are bundled (`lumenark-people`, ADR-045, 048); nothing is downloaded automatically
 - **Best for:** Denoise and super-resolution inference foundation
 - **Hardware:** wgpu on Vulkan, Metal, or DX12 when available; CPU tract only when no compatible GPU exists. The wgpu backend is alpha, so model operator coverage is validated during health checks
 - **Coverage:** Sixteen generated operator fixtures pass with exact outputs on CPU and wgpu. Direct PixelShuffle uses a public CRD-equivalent axis expansion and both DepthToSpace modes pass. Pad supports opset-11 attributes and opset-13 `int64_data` or little-endian `raw_data` initializers in constant, reflection, and edge modes through public typed padding and in-memory normalization; source bytes are not edited or reserialized. Negative/cropping pads, axes inputs, malformed initializers, and shared pads initializers fail explicitly. Generated coverage does not replace real-model validation

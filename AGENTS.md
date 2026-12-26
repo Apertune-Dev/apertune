@@ -71,7 +71,7 @@ requirements by their headings (`### Requirement:`), because some specs are long
 | Adjustments and rendering | `develop`, `gpu-compute` | ADR-004, 005, 012, 014, 018, 019, 022, 023, 026; "Non-destructive editing model" in `docs/architecture.md` | image: `plan.rs`, `adjust.rs`, `gpu/`, `cpu/`; services: `develop.rs`; app: `develop.rs`, `develop/editor.rs`, `develop/adjustments_panel.rs` |
 | Color, screens, HDR | `develop`, `export` | ADR-019, 032, 033, 034, 035, 037, 039 | image: `output_color.rs`, `profile.rs`, `hdr.rs`; app: `screens.rs`; `lumenark-screen` |
 | Crop, lens, repairs | `develop` | ADR-020, 021, 024, 025, 038, 042 | core: `geometry.rs`, `lens.rs`, `repair.rs`; services: `develop/repairs.rs`, `develop/mask_moves.rs`, `add_ons/lens_profiles.rs` |
-| Layers and masks | `layers`, `masking` | ADR-013, 020, 044, 045 | services: `develop/layers.rs`; app: `develop/layers_panel.rs`, `develop/mask_tools.rs` |
+| Layers and masks | `layers`, `masking` | ADR-013, 020, 044, 045, 048 | services: `develop/layers.rs`; app: `develop/layers_panel.rs`, `develop/mask_tools.rs` |
 | File formats | `image-import`, `export` | ADR-016, 040, 041 | image: `raw.rs`, `decode.rs`, `encode.rs`; `lumenark-heif` |
 | Export | `export` | ADR-019, 037 | services: `export.rs`, `export/batch.rs`; app: `export.rs`, `export/view.rs` |
 | Presets and looks | `presets` | ADR-032 | services: `develop/preset.rs`, `develop/layer_template.rs`, `add_ons/look_library.rs` |

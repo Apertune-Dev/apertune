@@ -114,6 +114,11 @@ fn move_shape(shape: &mut MaskShape, lens: &LensMove, photo: [u32; 2]) {
                 *image = Arc::new(moved);
             }
         }
+        MaskShape::Sky { image } => {
+            if let Some(moved) = lens.picture(image) {
+                *image = Arc::new(moved);
+            }
+        }
         // These go by color, or have no place yet.
         MaskShape::LuminanceRange { .. }
         | MaskShape::ColorRange { .. }
@@ -281,6 +286,9 @@ mod tests {
             people: vec![[0.8, 0.2]],
             image: Arc::new(MaskImage::new(2, 1, vec![0, 255]).unwrap()),
         };
+        let sky = MaskShape::Sky {
+            image: Arc::new(MaskImage::new(3, 2, vec![255, 100, 0, 0, 200, 0]).unwrap()),
+        };
         let start = vec![
             layer(people),
             layer(MaskShape::LinearGradient {
@@ -288,6 +296,7 @@ mod tests {
                 end: [0.5, 0.5],
             }),
             Layer::group("Group", vec![layer(subject), Layer::exposure(0.0)]),
+            layer(sky),
         ];
         let mut at_once = start.clone();
         MasksBefore::default()
@@ -296,6 +305,7 @@ mod tests {
         assert_ne!(at_once[0], start[0]);
         assert_ne!(at_once[1], start[1]);
         assert_ne!(at_once[2], start[2]);
+        assert_ne!(at_once[3], start[3]);
 
         let mut layers = start.clone();
         let mut before = MasksBefore::default();
@@ -315,7 +325,7 @@ mod tests {
         before
             .follow(&mut layers, &lens(0.0), &lens(60.0), PHOTO)
             .unwrap();
-        layers.pop();
+        layers.truncate(2);
         layers.push(layer(line(vec![[0.8, 0.8]])));
         before
             .follow(&mut layers, &lens(60.0), &lens(0.0), PHOTO)

@@ -553,7 +553,7 @@ fn ui_save(
         ui.radio_value(only_selected, false, format!("The whole stack ({all})"));
         ui.add_space(4.0);
     }
-    ui.weak("Masks are saved as well. Subjects and people are searched for again in every photo.");
+    ui.weak("Masks are saved as well. Subjects, people, and the sky are searched for again in every photo.");
     let trimmed = name.trim();
     let is_known = store.find(trimmed).is_some();
     if is_known {

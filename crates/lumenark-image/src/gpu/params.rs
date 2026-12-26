@@ -336,7 +336,9 @@ impl ShapeParams {
                 ..
             } => (3, [tolerance, smoothness, 0.0, 0.0], [0.0; 4]),
             MaskShape::Brush { .. } => (4, [0.0; 4], [0.0; 4]),
-            MaskShape::Subject { .. } | MaskShape::People { .. } => (5, [0.0; 4], [0.0; 4]),
+            MaskShape::Subject { .. } | MaskShape::People { .. } | MaskShape::Sky { .. } => {
+                (5, [0.0; 4], [0.0; 4])
+            }
             // AI masks have a storage format, but nothing creates them yet.
             MaskShape::AiSubject { .. } | MaskShape::AiSky { .. } => (255, [0.0; 4], [0.0; 4]),
         };

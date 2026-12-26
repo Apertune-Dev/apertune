@@ -1,4 +1,4 @@
-//! Choosing the area that a layer changes: gradients, subjects, and the brush.
+//! Choosing the area that a layer changes: gradients, subjects, the sky, and the brush.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Stroke, StrokeKind, vec2};
 use lumenark_core::{
@@ -22,8 +22,8 @@ const RADIAL_FEATHER: f32 = 0.5;
 /// Side of the squares that show the colors of a range, in points.
 const SWATCH: f32 = 18.0;
 
-/// A subject that is searched, and where its mask belongs.
-#[derive(Debug, Clone, Copy)]
+/// A subject or the sky that is searched, and where its mask belongs.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SubjectTarget {
     image: ImageId,
     /// `None` creates a layer.
@@ -341,6 +341,76 @@ impl LumenarkApp {
                 }
             }
             Err(e) => self.show_error("Nothing selected", e.as_ref()),
+        }
+    }
+
+    /// Find the sky in the background, for the mask of the selected layer or a new one.
+    pub(crate) fn select_sky(&mut self, ctx: &egui::Context) {
+        if self.module != Module::Develop {
+            self.set_module(Module::Develop);
+        }
+        self.show_before = false;
+        let Some(session) = &self.session else { return };
+        let target = SubjectTarget {
+            image: session.image_ref().id,
+            layer: self.selection.primary(),
+        };
+        // One click is enough, even if it takes a moment.
+        if self.sky_search == Some(target) {
+            return;
+        }
+        self.sky_search = Some(target);
+        let search = session.sky_search();
+        self.show_status("Looking for the sky…");
+        self.tasks.run(
+            ctx,
+            move || search.run(),
+            move |result| TaskResult::Sky { target, result },
+        );
+    }
+
+    /// Use the sky that was found, unless the user opened another photo.
+    pub(crate) fn finish_sky(
+        &mut self,
+        target: SubjectTarget,
+        result: Result<MaskShape, TaskError>,
+    ) {
+        if self.sky_search == Some(target) {
+            self.sky_search = None;
+        }
+        let Some(session) = &self.session else { return };
+        let layer = target.layer.map(|id| (id, session.graph().layer(id)));
+        if session.image_ref().id != target.image || matches!(layer, Some((_, None))) {
+            return;
+        }
+        let shape = match result {
+            Ok(shape) => shape,
+            Err(e) => {
+                self.show_error("Nothing selected", e.as_ref());
+                return;
+            }
+        };
+        // Selecting the same sky twice has no use, but it can have changed with the lens.
+        let known = layer.and_then(|(id, layer)| {
+            let mut components = layer?.mask.as_ref()?.components.iter();
+            let index = components.position(|c| matches!(c.shape, MaskShape::Sky { .. }))?;
+            Some((id, index))
+        });
+        let selected = match known {
+            Some((id, index)) => {
+                self.mask_tools.select(index);
+                self.edit("Failed to change mask", |session| {
+                    set_mask_component_shape(session, id, index, shape)
+                })
+                .map(|()| id)
+            }
+            None => self.add_mask(target.layer, shape),
+        };
+        if let Some(layer) = selected {
+            if self.selection.primary() != Some(layer) {
+                self.select_layers(vec![layer]);
+            }
+            self.show_status("Sky selected. Improve it with the brush");
         }
     }
 

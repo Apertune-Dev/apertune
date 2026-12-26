@@ -1,6 +1,6 @@
 [package]
 name = "lumenark-people"
-description = "Finds people in photos, and the parts that they consist of"
+description = "Finds people with their parts, and the sky, in photos"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

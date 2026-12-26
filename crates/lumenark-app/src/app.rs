@@ -24,6 +24,7 @@ use crate::app::paths::{
 };
 use crate::backup_window::BackupWindow;
 use crate::develop::adjustments_panel::AdjustmentTools;
+use crate::develop::area_tools::SubjectTarget;
 use crate::develop::canvas::ImageCanvas;
 use crate::develop::crop_tool::CropTool;
 use crate::develop::focus_mode::{FocusMode, show_panel};
@@ -166,6 +167,8 @@ pub struct LumenarkApp {
     /// Tools for editing masks on the canvas.
     pub(crate) mask_tools: MaskTools,
     pub(crate) people: PeopleTool,
+    /// Where the sky is searched at the moment.
+    pub(crate) sky_search: Option<SubjectTarget>,
     pub(crate) pen_trial: crate::pen::settings::PenTrial,
     /// Crop and rotation of the photo.
     pub(crate) crop_tool: CropTool,
@@ -282,6 +285,7 @@ impl LumenarkApp {
             adjustment_tools: AdjustmentTools::default(),
             mask_tools: MaskTools::default(),
             people: PeopleTool::default(),
+            sky_search: None,
             pen_trial: Default::default(),
             crop_tool: CropTool::default(),
             repair_tool: RepairTool::default(),
@@ -405,6 +409,7 @@ impl LumenarkApp {
                 TaskResult::SidecarsSaved(result) => self.finish_saving_sidecars(result),
                 TaskResult::Devices(result) => self.show_devices(result),
                 TaskResult::Subject { target, result } => self.finish_subject(target, result),
+                TaskResult::Sky { target, result } => self.finish_sky(target, result),
                 TaskResult::People { image, result } => self.finish_people(ctx, image, result),
                 TaskResult::Upright { id, result } => self.finish_upright(id, result),
                 TaskResult::Repairs { id, result } => self.finish_repair_search(id, result),

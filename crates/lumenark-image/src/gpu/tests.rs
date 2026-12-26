@@ -1148,6 +1148,7 @@ fn test_histogram_finishes_on_the_cpu_when_the_device_is_lost() {
 fn test_geometry_and_pictures() {
     let values = (0..35).map(|i| (i * 37 % 256) as u8).collect();
     let picture = MaskImage::new(7, 5, values).unwrap();
+    let sky = MaskImage::new(2, 3, vec![255, 200, 90, 0, 0, 0]).unwrap();
     let mut graph = complex_graph();
     let mut layer = Layer::exposure(1.2);
     let mut mask = Mask::new(vec![
@@ -1161,6 +1162,10 @@ fn test_geometry_and_pictures() {
                 area: [[0.0; 2], [1.0; 2]],
                 image: picture.into(),
             },
+        },
+        MaskComponent {
+            combine: MaskCombine::Subtract,
+            shape: MaskShape::Sky { image: sky.into() },
         },
         MaskComponent {
             combine: MaskCombine::Add,

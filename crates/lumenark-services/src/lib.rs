@@ -41,7 +41,7 @@ pub use develop::{
     DevelopPreset, DevelopPresetOutcome, EditChange, FoundPeople, FoundRepairs, History,
     ImageSession, LAYER_TEMPLATE_EXTENSION, LayerParameter, LayerTemplate, LensChoice, MaskDoubt,
     NewLayer, PenFactors, PenSettings, PeopleSearch, PlacedLayers, PressureUse, RepairCopy,
-    RepairCopyJob, RepairCopyReport, RepairPlace, RepairSearch, RepairSettings, Shown,
+    RepairCopyJob, RepairCopyReport, RepairPlace, RepairSearch, RepairSettings, Shown, SkySearch,
     SubjectSearch, TemplateImportReport, TemplateJob, TemplateReport, TemplateSearch,
     UprightSearch, add_brush_stroke, add_found_repairs, add_layer, add_mask_component,
     add_placed_layers, add_repair, apply_develop_command, apply_develop_command_detailed,

@@ -22,6 +22,7 @@ use crate::develop::history::History;
 use crate::develop::mask_moves::for_each_mask;
 use crate::develop::people::{FoundPeople, PeopleSearch};
 use crate::develop::session::{ImageSession, SubjectSearch};
+use crate::develop::sky::SkySearch;
 use crate::develop::validation::validate_template_edit_graph;
 use crate::error::ServiceError;
 use crate::preset_store::{Preset, PresetStore};
@@ -91,8 +92,9 @@ impl LayerTemplate {
         for_each_mask(&mut layers, &mut |mask| {
             for component in &mut mask.components {
                 map.apply(&mut component.shape);
-                if let MaskShape::Subject { image, .. } | MaskShape::People { image, .. } =
-                    &mut component.shape
+                if let MaskShape::Subject { image, .. }
+                | MaskShape::People { image, .. }
+                | MaskShape::Sky { image } = &mut component.shape
                     && let Some(nothing) = no_subject()
                 {
                     *image = nothing;
@@ -459,7 +461,10 @@ fn mask_u64(object: &serde_json::Map<String, serde_json::Value>, key: &str) -> R
 }
 
 fn is_found(shape: &MaskShape) -> bool {
-    matches!(shape, MaskShape::Subject { .. } | MaskShape::People { .. })
+    matches!(
+        shape,
+        MaskShape::Subject { .. } | MaskShape::People { .. } | MaskShape::Sky { .. }
+    )
 }
 
 fn has_subject(layers: &[Layer]) -> bool {
@@ -587,6 +592,7 @@ impl MaskMap {
             }
             MaskShape::LuminanceRange { .. }
             | MaskShape::ColorRange { .. }
+            | MaskShape::Sky { .. }
             | MaskShape::AiSubject { .. }
             | MaskShape::AiSky { .. } => {}
         }
@@ -598,9 +604,9 @@ impl MaskMap {
 pub enum MaskDoubt {
     /// It was painted by hand for another photo.
     Painted,
-    /// The subject was searched for at the same place, or the people in the whole photo.
+    /// The subject was searched for at the same place, or people and the sky in the whole photo.
     FoundSubject,
-    /// There is no subject at that place, or no such people. The layer is hidden, because it would change
+    /// There is no subject at that place, or no such people or sky. The layer is hidden, because it would change
     /// the wrong part of the photo.
     MissingSubject,
 }
@@ -620,7 +626,7 @@ pub struct TemplateSearch {
 }
 
 impl TemplateSearch {
-    /// This is slow if the template has subjects.
+    /// This is slow if the template has subjects, people, or the sky.
     pub fn run(self) -> Result<PlacedLayers, ServiceError> {
         find_masks(self.layers, Some(&self.photo), &self.graph)
     }
@@ -651,6 +657,7 @@ fn find_masks(
         graph,
         found: Vec::new(),
         people: None,
+        sky: None,
         doubts: Vec::new(),
     };
     finder.visit(&mut layers)?;
@@ -664,6 +671,8 @@ struct SubjectFinder<'a> {
     /// Several layers often have the same subject.
     found: Vec<([[f32; 2]; 2], Option<MaskShape>)>,
     people: Option<FoundPeople>,
+    /// The inner one is `None` if the photo has no sky.
+    sky: Option<Option<MaskShape>>,
     doubts: Vec<(LayerId, MaskDoubt)>,
 }
 
@@ -683,6 +692,7 @@ impl SubjectFinder<'_> {
                         MaskShape::People { parts, people, .. } => {
                             self.people(parts.clone(), people.clone())
                         }
+                        MaskShape::Sky { .. } => self.sky(),
                         _ => return true,
                     };
                     match found {
@@ -736,6 +746,21 @@ impl SubjectFinder<'_> {
             Err(ServiceError::NoPeople) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    fn sky(&mut self) -> Result<Option<MaskShape>, ServiceError> {
+        if let Some(shape) = &self.sky {
+            return Ok(shape.clone());
+        }
+        let shape = match self.photo {
+            Some(photo) => match SkySearch::new(Arc::clone(photo), self.graph).run() {
+                Ok(shape) => Some(shape),
+                Err(ServiceError::NoSky) => None,
+                Err(e) => return Err(e),
+            },
+            None => None,
+        };
+        Ok(self.sky.insert(shape).clone())
     }
 
     fn subject(&mut self, area: [[f32; 2]; 2]) -> Result<Option<MaskShape>, ServiceError> {
